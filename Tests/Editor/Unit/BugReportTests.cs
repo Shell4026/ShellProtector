@@ -27,12 +27,14 @@ namespace Shell.Protector.Tests.Unit
 
             int transforming = Array.IndexOf(lines, "Transforming:");
             int optimizing = Array.IndexOf(lines, "Optimizing:");
+            int platformFinish = Array.IndexOf(lines, "PlatformFinish:");
             int encrypt = Array.FindIndex(lines, l => l.Contains("NdmfPlugin (ShellProtector): Encrypting2"));
             int obfuscate = Array.FindIndex(lines, l => l.Contains("NdmfPlugin (ShellProtector): Obfuscating blendshapes"));
             Assert.That(transforming, Is.GreaterThanOrEqualTo(0));
             Assert.That(encrypt, Is.GreaterThan(transforming));
             Assert.That(optimizing, Is.GreaterThan(encrypt));
-            Assert.That(obfuscate, Is.GreaterThan(optimizing));
+            Assert.That(platformFinish, Is.GreaterThan(optimizing));
+            Assert.That(obfuscate, Is.GreaterThan(platformFinish));
         }
     }
 }

@@ -26,10 +26,13 @@ public class NdmfPlugin : Plugin<NdmfPlugin>
                     ctx.GetState<BuildState>().Deferred = shellProtector.EncryptWithoutObfuscation(OriginalOf);
             });
 
-        InPhase(BuildPhase.Optimizing).
-            AfterPlugin("FermataFT.Editor.NDMFPlugin").
-            AfterPlugin("FermataFT.Editor.FaceBlendShapeOptimizationPlugin").
-            AfterPlugin("com.anatawa12.avatar-optimizer").
+        // Runs in PlatformFinish so every optimizer and name-based validator (such as FermataFT's output validation)
+        // finishes before blendshapes are renamed.
+        InPhase(BuildPhase.PlatformFinish).
+            AfterPlugin("nadena.dev.ndmf.InternalPasses").
+            AfterPlugin("com.fermatashop.fermata-ft.named-fx-layer-controls").
+            AfterPlugin("com.fermatashop.fermata-ft.native-modular").
+            AfterPlugin("io.github.azukimochi.light-limit-changer").
             Run("Obfuscating blendshapes and rewriting material swaps", ctx =>
             {
                 ctx.GetState<BuildState>().Deferred?.Run(ctx.AvatarRootObject);

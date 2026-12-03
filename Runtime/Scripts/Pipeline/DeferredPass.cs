@@ -4,14 +4,14 @@ using UnityEngine;
 
 namespace Shell.Protector
 {
-    // What the NDMF build's Transforming pass leaves for its Optimizing pass (NdmfPlugin, Pipeline.RunDeferredPass). That
-    // pass runs after VRCFury, whose toggles swap in the original materials, and after the tools that patch or optimize
-    // the blendshapes by their original names: FermataFT and Avatar Optimizer.
+    // What the NDMF build's Transforming pass leaves for its PlatformFinish pass (NdmfPlugin, Pipeline.RunDeferredPass).
+    // That pass runs after VRCFury, whose toggles swap in the original materials, and after the tools that patch,
+    // optimize or validate blendshapes by their original names (FermataFT, Avatar Optimizer).
     public sealed class DeferredPass
     {
         readonly BuildSettings settings;
         readonly BuildResult result;
-        // Taken while the renderers still exist: a renderer that is gone by the Optimizing phase has no name anymore.
+        // Taken while the renderers still exist: a renderer that is gone by the PlatformFinish phase has no name anymore.
         readonly string[] rendererNames;
 
         public DeferredPass(BuildSettings settings, BuildResult result)

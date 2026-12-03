@@ -186,8 +186,8 @@ namespace Shell.Protector.Tests.Integration
             AssertAnimationMaterialWasRewritten(avatar, fixture.Material);
         }
 
-        // The NDMF build obfuscates in the Optimizing phase, after tools such as FermataFT have patched the face mesh by
-        // its original shape names, so the obfuscation has to take the patched mesh and the shapes it added.
+        // The NDMF build obfuscates in the PlatformFinish phase, after tools such as FermataFT have patched and validated
+        // the face mesh by its original shape names, so the obfuscation has to take the patched mesh and the shapes it added.
         [Test]
         public void NdmfEncrypt_ObfuscatesTheMeshALaterToolPatched()
         {
