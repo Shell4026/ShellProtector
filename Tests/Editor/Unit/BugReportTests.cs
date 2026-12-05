@@ -30,11 +30,14 @@ namespace Shell.Protector.Tests.Unit
             int platformFinish = Array.IndexOf(lines, "PlatformFinish:");
             int encrypt = Array.FindIndex(lines, l => l.Contains("NdmfPlugin (ShellProtector): Encrypting2"));
             int obfuscate = Array.FindIndex(lines, l => l.Contains("NdmfPlugin (ShellProtector): Obfuscating blendshapes"));
+            int mipStreaming = Array.FindIndex(lines, l => l.Contains("CheckMipStreamingPass"));
             Assert.That(transforming, Is.GreaterThanOrEqualTo(0));
             Assert.That(encrypt, Is.GreaterThan(transforming));
             Assert.That(optimizing, Is.GreaterThan(encrypt));
             Assert.That(platformFinish, Is.GreaterThan(optimizing));
             Assert.That(obfuscate, Is.GreaterThan(platformFinish));
+            if (mipStreaming >= 0)
+                Assert.That(obfuscate, Is.GreaterThan(mipStreaming));
         }
     }
 }

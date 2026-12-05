@@ -27,12 +27,14 @@ public class NdmfPlugin : Plugin<NdmfPlugin>
             });
 
         // Runs in PlatformFinish so every optimizer and name-based validator (such as FermataFT's output validation)
-        // finishes before blendshapes are renamed.
+        // finishes before blendshapes are renamed, and after VRChatPasses (CheckMipStreamingPass) so
+        // VirtualControllerContext doesn't reopen afterwards and overwrite the obfuscated FX clips.
         InPhase(BuildPhase.PlatformFinish).
             AfterPlugin("nadena.dev.ndmf.InternalPasses").
             AfterPlugin("com.fermatashop.fermata-ft.named-fx-layer-controls").
             AfterPlugin("com.fermatashop.fermata-ft.native-modular").
             AfterPlugin("io.github.azukimochi.light-limit-changer").
+            AfterPlugin("nadena.dev.ndmf.VRChat.VRChatPasses").
             Run("Obfuscating blendshapes and rewriting material swaps", ctx =>
             {
                 ctx.GetState<BuildState>().Deferred?.Run(ctx.AvatarRootObject);
