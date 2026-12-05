@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -266,6 +267,46 @@ namespace Shell.Protector.Tests.Integration
             Assert.That(AnimationUtility.GetCurveBindings(copy).Single().propertyName, Is.EqualTo("blendShape." + shapeName));
             Assert.That(AnimationUtility.GetCurveBindings(blendShapeClip).Single().propertyName, Is.EqualTo("blendShape.Smile"));
             Assert.That(states[1].state.motion, Is.SameAs(toggleClip));
+        }
+
+        [Test]
+        public void NdmfEncrypt_PersistsEveryObfuscatedClipCopy()
+        {
+            const string name = "DeferredMultiClips";
+            Fixture fixture = CreateFixture(name);
+            DeferredPass obfuscation = fixture.Protector.EncryptWithoutObfuscation();
+
+            AnimationClip[] originals =
+            {
+                CreateBlendShapeClip(name, "clip0"),
+                CreateBlendShapeClip(name, "clip1"),
+                CreateBlendShapeClip(name, "clip2")
+            };
+            AnimatorController controller = CreateBlendShapeController(name, originals[0]);
+            controller.layers[0].stateMachine.AddState("Clip1").motion = originals[1];
+            controller.layers[0].stateMachine.AddState("Clip2").motion = originals[2];
+            fixture.Avatar.GetComponent<VRCAvatarDescriptor>().baseAnimationLayers[0] = new VRCAvatarDescriptor.CustomAnimLayer
+            {
+                type = VRCAvatarDescriptor.AnimLayerType.Base,
+                isDefault = false,
+                animatorController = controller
+            };
+
+            obfuscation.Run(fixture.Avatar);
+
+            string shapeName = fixture.Avatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>().sharedMesh.GetBlendShapeName(0);
+            ChildAnimatorState[] states = controller.layers[0].stateMachine.states;
+            for (int i = 0; i < originals.Length; ++i)
+            {
+                AnimationClip copy = (AnimationClip)states[i].state.motion;
+                string assetPath = AssetDatabase.GetAssetPath(copy);
+                Assert.That(copy, Is.Not.SameAs(originals[i]));
+                Assert.That(assetPath, Is.Not.Empty);
+                Assert.That(AnimationUtility.GetCurveBindings(copy).Single().propertyName, Is.EqualTo("blendShape." + shapeName));
+                string yaml = File.ReadAllText(assetPath);
+                Assert.That(yaml, Does.Contain("blendShape." + shapeName));
+                Assert.That(yaml, Does.Not.Contain("blendShape.Smile"));
+            }
         }
 
         // VRCFury adds its toggles to the FX after the encryption, with the original materials and sometimes the user's own
@@ -662,10 +703,10 @@ namespace Shell.Protector.Tests.Integration
             return AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
         }
 
-        private static AnimationClip CreateBlendShapeClip(string name)
+        private static AnimationClip CreateBlendShapeClip(string name, string fileName = "blendShape")
         {
             AnimationClip clip = new AnimationClip();
-            clip.name = name + "BlendShape";
+            clip.name = name + "_" + fileName;
             EditorCurveBinding binding = new EditorCurveBinding
             {
                 path = "Body",
@@ -673,7 +714,7 @@ namespace Shell.Protector.Tests.Integration
                 propertyName = "blendShape.Smile"
             };
             AnimationUtility.SetEditorCurve(clip, binding, AnimationCurve.Constant(0f, 1f, 100f));
-            string path = TestAssetScope.CreateAsset(clip, name + "/blendShape.anim");
+            string path = TestAssetScope.CreateAsset(clip, name + "/" + fileName + ".anim");
             return AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
         }
 

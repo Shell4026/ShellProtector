@@ -366,8 +366,10 @@ namespace Shell.Protector
                 }
                 obfuscator.ChangeObfuscatedBlendShapeInDescriptor(av3, selectRenderer);
                 obfuscator.Clean();
+                Result.clipCopies.SaveDirty();
             }
             obfuscator.ChangeFaceTrackingNamesInDescriptor(av3, obfuscatedRenderers);
+            Result.clipCopies.SaveAll(paths, writer);
         }
 
         // With copyClips a clip is copied before it changes: the manual copy shares the original's clips, and the deferred
@@ -388,8 +390,9 @@ namespace Shell.Protector
 #endif
             System.Func<AnimationClip, AnimationClip> getWritable = clip => clip;
             if (copyClips)
-                getWritable = clip => Result.clipCopies.GetWritable(clip, "_encrypted", paths, writer);
+                getWritable = clip => Result.clipCopies.GetWritable(clip, "_encrypted", paths);
             AnimatorManager.ReplaceMaterials(controllers, ResolveAnimatedMaterial, getWritable);
+            Result.clipCopies.SaveAll(paths, writer);
         }
 
         Material ResolveAnimatedMaterial(Material material)

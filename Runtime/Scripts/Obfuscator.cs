@@ -13,7 +13,6 @@ namespace Shell.Protector
     public class Obfuscator : ScriptableObject
     {
         OutputPaths outputPaths;
-        AssetWriter assetWriter;
 
         List<int> obfuscatedBlendShapeIndex = new List<int>();
         Dictionary<string, string> obfuscatedBlendShapeNames = new Dictionary<string, string>(); // before, after
@@ -50,7 +49,6 @@ namespace Shell.Protector
         public void Clean()
         {
             outputPaths = null;
-            assetWriter = null;
             obfuscatedBlendShapeNames.Clear();
             obfuscatedBlendShapeIndex.Clear();
         }
@@ -249,7 +247,6 @@ namespace Shell.Protector
                 return;
 
             outputPaths = paths;
-            assetWriter = writer;
 
             var layers = anim.layers;
             foreach (var layer in layers)
@@ -340,7 +337,7 @@ namespace Shell.Protector
 
             // Even the NDMF build's controllers can hold the user's own clips: VRCFury puts an original clip back into its
             // controller when it didn't change it.
-            AnimationClip newClip = Copies.GetWritable(clip, "_obfuscated", outputPaths, assetWriter);
+            AnimationClip newClip = Copies.GetWritable(clip, "_obfuscated", outputPaths);
 
             bindings = AnimationUtility.GetCurveBindings(newClip);
             foreach (EditorCurveBinding binding in bindings)
