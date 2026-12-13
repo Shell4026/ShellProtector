@@ -179,7 +179,15 @@ namespace Shell.Protector
 
         public bool LockShader(Material mat)
         {
-            if (IsLockPoiyomi(mat))
+            if (mat == null || IsLockPoiyomi(mat))
+                return true;
+            return LockShaders(new[] { mat });
+        }
+
+        public bool LockShaders(IEnumerable<Material> mats)
+        {
+            Material[] toLock = mats?.Where(m => m != null && !IsLockPoiyomi(m)).Distinct().ToArray();
+            if (toLock == null || toLock.Length == 0)
                 return true;
 
             bool isOldOptimizer = false;
@@ -190,7 +198,7 @@ namespace Shell.Protector
                 isOldOptimizer = true;
                 optimizer = Type.GetType("Thry.ShaderOptimizer, ThryAssemblyDefinition");
             }
-                
+
             if (optimizer == null)
             {
                 Debug.LogError("Not found the ShaderOptimizer!");
@@ -204,9 +212,10 @@ namespace Shell.Protector
                     Debug.LogError("Not found LockMaterials()");
                     return false;
                 }
-                object[] param = 
+                Type progress = lockFn.GetParameters()[1].ParameterType;
+                object[] param =
                 {
-                    new[] { mat }, 0 
+                    toLock, progress.IsEnum ? Enum.ToObject(progress, 0) : (object)0
                 };
                 lockFn.Invoke(null, param);
             }
@@ -220,7 +229,7 @@ namespace Shell.Protector
                 }
                 object[] param =
                 {
-                    new[] { mat }, 1, true, false, true, null
+                    toLock, 1, true, false, true, null
                 };
                 lockFn.Invoke(null, param);
             }

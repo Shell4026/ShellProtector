@@ -603,7 +603,7 @@ namespace Shell.Protector
                 if (component == null || component.GetType().FullName != "nadena.dev.modular_avatar.core.ModularAvatarMergeAnimator")
                     continue;
                 Type type = component.GetType();
-                if (!(type.GetField("animator")?.GetValue(component) is RuntimeAnimatorController controller))
+                if (!(type.GetField("animator")?.GetValue(component) is RuntimeAnimatorController controller) || controller == null)
                     continue;
                 string objectPath = RelativePath(component.transform, descriptor.transform);
                 bool relative = type.GetField("pathMode")?.GetValue(component)?.ToString() == "Relative";

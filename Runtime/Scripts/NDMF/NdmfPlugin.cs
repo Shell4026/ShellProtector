@@ -12,10 +12,22 @@ public class NdmfPlugin : Plugin<NdmfPlugin>
     {
         public DeferredPass Deferred;
         public bool MenuInstalled;
+        public MaterialSnapshot MaterialSnapshot;
     }
 
     protected override void Configure()
     {
+        // Snapshot renderer materials before Generating plugins (NyaPPu.LightController, SeeThroughHair)
+        // replace them with copies that aren't registered in NDMF's ObjectRegistry.
+        InPhase(BuildPhase.Resolving).
+            AfterPlugin("nadena.dev.modular-avatar").
+            Run("Snapshotting renderer materials", ctx =>
+            {
+                var shellProtector = ctx.AvatarRootObject.GetComponentInChildren<ShellProtector>(true);
+                if (shellProtector != null)
+                    ctx.GetState<BuildState>().MaterialSnapshot = MaterialCopies.Capture(ctx.AvatarRootObject);
+            });
+
         // Attach the MA Menu Installer before Modular Avatar's Transforming phase runs MenuInstallPluginPass.
         InPhase(BuildPhase.Generating).
             Run("Installing ShellProtector broadcast menu", ctx =>
@@ -32,6 +44,7 @@ public class NdmfPlugin : Plugin<NdmfPlugin>
         InPhase(BuildPhase.Transforming).
             AfterPlugin("nadena.dev.modular-avatar").
             AfterPlugin("io.github.azukimochi.light-limit-changer").
+            AfterPlugin("NyaPPu.LightController").
             Run("Encrypting2", ctx =>
             {
                 Debug.Log("After encrypting Shell Protector");
@@ -39,7 +52,8 @@ public class NdmfPlugin : Plugin<NdmfPlugin>
                 if (shellProtector)
                 {
                     var state = ctx.GetState<BuildState>();
-                    state.Deferred = shellProtector.EncryptWithoutObfuscation(OriginalOf, state.MenuInstalled);
+                    var originalOf = MaterialCopies.CombineOriginalLookup(ctx.AvatarRootObject, state.MaterialSnapshot, OriginalOf);
+                    state.Deferred = shellProtector.EncryptWithoutObfuscation(originalOf, state.MenuInstalled);
                 }
             });
 

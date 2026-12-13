@@ -18,52 +18,152 @@ namespace Shell.Protector
         void EncryptMaterials()
         {
             List<Material> materials = settings.Materials.Where(IsSupportedFormat).ToList();
+            var candidates = new List<(Material mat, ShellProtector.MatOption option, Injector injector)>();
+            foreach (Material mat in materials)
+            {
+                if (mat == null)
+                    continue;
+
+                settings.MaterialOptions.TryGetValue(mat, out ShellProtector.MatOption option);
+                if (option != null && !option.Active)
+                {
+                    Debug.LogFormat("{0} : Skip", mat.name);
+                    continue;
+                }
+
+                Injector injector = InjectorFactory.GetInjector(mat.shader);
+                if (injector == null)
+                {
+                    Debug.LogError(mat.shader + " is a unsupported shader! supported type:lilToon, poiyomi");
+                    continue;
+                }
+                if (!CanEncrypt(mat, injector))
+                    continue;
+
+                candidates.Add((mat, option, injector));
+            }
+
+            string tempLockFolder = null;
             int progress = 0;
             try
             {
-                foreach (Material mat in materials)
+                Dictionary<Material, Material> lockedCopies = LockPoiyomiMaterials(candidates, out tempLockFolder);
+                foreach (var (mat, option, injector) in candidates)
                 {
-                    if (mat == null)
-                        continue;
-
-                    settings.MaterialOptions.TryGetValue(mat, out ShellProtector.MatOption option);
-                    if (option != null && !option.Active)
-                    {
-                        Debug.LogFormat("{0} : Skip", mat.name);
-                        continue;
-                    }
-
-                    EditorUtility.DisplayProgressBar("Encrypt...", "Encrypt Progress " + ++progress + " of " + materials.Count, (float)progress / materials.Count);
-                    EncryptMaterial(mat, option);
+                    EditorUtility.DisplayProgressBar("Encrypt...", "Encrypt Progress " + ++progress + " of " + candidates.Count, (float)progress / candidates.Count);
+                    Material source = lockedCopies.TryGetValue(mat, out Material copy) ? copy : mat;
+                    EncryptMaterial(mat, source, option, injector, tempLockFolder);
                 }
             }
             finally
             {
                 EditorUtility.ClearProgressBar();
+                if (!string.IsNullOrEmpty(tempLockFolder))
+                    writer.DeleteAsset(tempLockFolder);
             }
         }
 
-        void EncryptMaterial(Material mat, ShellProtector.MatOption option)
+        // Thry's ShaderOptimizer skips in-memory materials (NDMF clones from LightController / SeeThroughHair),
+        // sub-assets and material variants. Save a flattened temporary copy on disk so they lock before injection.
+        Dictionary<Material, Material> LockPoiyomiMaterials(List<(Material mat, ShellProtector.MatOption option, Injector injector)> candidates, out string tempLockFolder)
         {
-            Injector injector = InjectorFactory.GetInjector(mat.shader);
-            if (injector == null)
+            var lockedCopies = new Dictionary<Material, Material>();
+            var toLock = new List<Material>();
+            tempLockFolder = null;
+            int tempIndex = 0;
+
+            foreach (var (mat, _, _) in candidates)
             {
-                Debug.LogError(mat.shader + " is a unsupported shader! supported type:lilToon, poiyomi");
-                return;
+                if (!shaderManager.IsPoiyomi(mat.shader) || shaderManager.IsLockPoiyomi(mat))
+                    continue;
+
+                Material target = mat;
+                if (NeedsTempAssetForLock(mat))
+                {
+                    if (tempLockFolder == null)
+                        tempLockFolder = OutputPaths.Combine(paths.Mat, "_LockTemp");
+                    target = CreateTempLockAsset(mat, tempLockFolder, tempIndex++);
+                    lockedCopies[mat] = target;
+                }
+                else
+                {
+                    NormalizeAnimatedTags(target);
+                }
+                toLock.Add(target);
             }
-            if (!CanEncrypt(mat, injector))
+
+            if (toLock.Count > 0)
+            {
+                shaderManager.LockShaders(toLock);
+                foreach (Material target in toLock)
+                    Debug.LogFormat("Lock: {0} - {1}", target.name, AssetDatabase.GetAssetPath(target.shader));
+            }
+
+            return lockedCopies;
+        }
+
+        static bool NeedsTempAssetForLock(Material mat)
+        {
+            string path = AssetDatabase.GetAssetPath(mat);
+            return string.IsNullOrEmpty(path) || !AssetDatabase.IsMainAsset(mat) || mat.isVariant;
+        }
+
+        Material CreateTempLockAsset(Material mat, string tempLockFolder, int index)
+        {
+            // One folder per copy so the asset name (and Thry's rename suffix for Animated=2) stays mat.name.
+            string folder = OutputPaths.Combine(tempLockFolder, index.ToString());
+            writer.EnsureFolder(folder);
+
+            Material copy = UnityEngine.Object.Instantiate(mat);
+            string copyPath = OutputPaths.Combine(folder, OutputPaths.Sanitize(mat.name) + ".mat");
+            writer.CreateAsset(copy, copyPath);
+            if (copy.isVariant)
+                copy.parent = null;
+            if (string.IsNullOrEmpty(copy.GetTag("thry_rename_suffix", false, "")) && !string.IsNullOrEmpty(mat.name))
+                copy.SetOverrideTag("thry_rename_suffix", mat.name);
+            NormalizeAnimatedTags(copy);
+            return copy;
+        }
+
+        // Some tools (NyaPPu.LightController) mark animated Poiyomi properties with "true" instead of "1".
+        // Thry's lock hash only recognizes "1"/"2", so "true" would collide with a cached non-animated shader.
+        static void NormalizeAnimatedTags(Material material)
+        {
+            var serialized = new SerializedObject(material);
+            SerializedProperty tags = serialized.FindProperty("stringTagMap");
+            if (tags == null || !tags.isArray)
                 return;
 
-            if (shaderManager.IsPoiyomi(mat.shader) && !shaderManager.IsLockPoiyomi(mat))
+            bool changed = false;
+            for (int i = 0; i < tags.arraySize; i++)
             {
-                shaderManager.LockShader(mat);
-                Debug.LogFormat("Lock: {0} - {1}", mat.name, AssetDatabase.GetAssetPath(mat.shader));
+                SerializedProperty entry = tags.GetArrayElementAtIndex(i);
+                string key = entry.FindPropertyRelative("first")?.stringValue;
+                SerializedProperty value = entry.FindPropertyRelative("second");
+                if (key == null || value == null || !key.EndsWith("Animated", StringComparison.Ordinal))
+                    continue;
+                if (!string.Equals(value.stringValue, "true", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                value.stringValue = "1";
+                changed = true;
+            }
+            if (changed)
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        void EncryptMaterial(Material mat, Material source, ShellProtector.MatOption option, Injector injector, string tempLockFolder)
+        {
+            if (shaderManager.IsPoiyomi(source.shader) && !shaderManager.IsLockPoiyomi(source) &&
+                source.shader.FindPropertyIndex("_ShaderOptimizerEnabled") >= 0)
+            {
+                Debug.LogErrorFormat("[ShellProtector] {0}: failed to lock Poiyomi shader ({1}); skipping.", mat.name, source.shader.name);
+                return;
             }
 
             Debug.LogFormat("{0} : Start encrypt...", mat.name);
 
-            Texture2D mainTexture = (Texture2D)mat.mainTexture;
-            ShaderSecrets secrets = SelectShaderSecrets(mat);
+            Texture2D mainTexture = (Texture2D)source.mainTexture;
+            ShaderSecrets secrets = SelectShaderSecrets(source);
             ShaderObfuscation obfuscation = LilToonShaders.GetObfuscation();
             int filter = option != null ? option.Filter : settings.Filter;
             injector.Init(request.Avatar, mainTexture, Result.keyBytes, settings.KeySize, filter, settings.RuntimeDir, encryptor, secrets, obfuscation);
@@ -84,11 +184,11 @@ namespace Shell.Protector
                 processedTexture = processed.Value;
             }
 
-            AuxiliaryTextures auxiliary = GetAuxiliaryTextures(mat);
+            AuxiliaryTextures auxiliary = GetAuxiliaryTextures(source);
             Shader encryptedShader;
             using (timings.Measure("shaders"))
             {
-                encryptedShader = GetEncryptedShader(mat, injector, processedTexture.Encrypted.Texture1, auxiliary, secrets, obfuscation);
+                encryptedShader = GetEncryptedShader(mat, source, injector, processedTexture.Encrypted.Texture1, auxiliary, secrets, obfuscation, tempLockFolder);
                 if (encryptedShader == null)
                     return;
             }
@@ -99,7 +199,7 @@ namespace Shell.Protector
                 if (fallback == null)
                     Debug.LogErrorFormat("Failed to generate fallback texture: {0}", mainTexture.name);
 
-                GenerateEncryptedMaterial(mat, encryptedShader, fallback, mipTexture, auxiliary, processedTexture, secrets, obfuscation, injector);
+                GenerateEncryptedMaterial(mat, source, encryptedShader, fallback, mipTexture, auxiliary, processedTexture, secrets, obfuscation, injector);
             }
         }
 
@@ -154,22 +254,24 @@ namespace Shell.Protector
         }
 
         // Reuses the Poiyomi copy injected by an earlier build if it bakes the same secrets and obfuscation; lilToon always takes the project's copy.
-        Shader GetEncryptedShader(Material mat, Injector injector, Texture2D encryptedTexture, AuxiliaryTextures auxiliary, ShaderSecrets secrets, ShaderObfuscation obfuscation)
+        Shader GetEncryptedShader(Material mat, Material source, Injector injector, Texture2D encryptedTexture, AuxiliaryTextures auxiliary, ShaderSecrets secrets, ShaderObfuscation obfuscation, string tempLockFolder)
         {
-            Shader encryptedShader = shaderManager.IsLilToon(mat.shader) ? null : history.IsEncryptedBefore(mat.shader, secrets, obfuscation);
+            Shader encryptedShader = shaderManager.IsLilToon(source.shader) ? null : history.IsEncryptedBefore(source.shader, secrets, obfuscation);
             if (EmissionEncryption.SupportsEmission(encryptedShader) && BC7Format.SupportsShader(encryptedShader))
                 return encryptedShader;
 
             try
             {
                 string shaderDir = writer.ResolveFolderPath(paths.EnsureShaderFolder(writer, mat));
-                encryptedShader = injector.Inject(mat, OutputPaths.Combine(settings.RuntimeDir, "Shader/Protector.cginc"), shaderDir, encryptedTexture, auxiliary);
+                encryptedShader = injector.Inject(source, OutputPaths.Combine(settings.RuntimeDir, "Shader/Protector.cginc"), shaderDir, encryptedTexture, auxiliary);
                 if (encryptedShader == null)
                 {
                     Debug.LogErrorFormat("{0}: Injection failed", mat.name);
                     return null;
                 }
-                history.Save(mat.shader, secrets, obfuscation);
+                // Shaders written inside _LockTemp are deleted when the build ends, so recording them would append dead entries each build.
+                if (!IsInsideFolder(AssetDatabase.GetAssetPath(source.shader), tempLockFolder))
+                    history.Save(source.shader, secrets, obfuscation);
                 return encryptedShader;
             }
             catch (UnityException e)
@@ -177,6 +279,14 @@ namespace Shell.Protector
                 Debug.LogError(e.Message);
                 return null;
             }
+        }
+
+        static bool IsInsideFolder(string assetPath, string folderPath)
+        {
+            if (string.IsNullOrEmpty(assetPath) || string.IsNullOrEmpty(folderPath))
+                return false;
+            string prefix = OutputPaths.Normalize(folderPath).TrimEnd('/') + "/";
+            return OutputPaths.Normalize(assetPath).StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
         }
 
         AuxiliaryTextures GetAuxiliaryTextures(Material mat) => AuxiliaryTextures.Of(mat);
@@ -318,18 +428,18 @@ namespace Shell.Protector
             return fallbackOption >= 2 && fallbackOption <= 7 ? 1 << fallbackOption : 32;
         }
 
-        void GenerateEncryptedMaterial(Material mat, Shader encryptedShader, Texture2D fallback, Texture2D mip, AuxiliaryTextures auxiliary, ProcessedTexture processedTexture, ShaderSecrets secrets, ShaderObfuscation obfuscation, Injector injector)
+        void GenerateEncryptedMaterial(Material mat, Material source, Shader encryptedShader, Texture2D fallback, Texture2D mip, AuxiliaryTextures auxiliary, ProcessedTexture processedTexture, ShaderSecrets secrets, ShaderObfuscation obfuscation, Injector injector)
         {
             MaterialEncryptor materialEncryptor = new MaterialEncryptor(writer, settings.TurnOnAllSafetyFallback, settings.Algorithm, settings.Rounds);
             int emissionMask = settings.MaterialOptions.TryGetValue(mat, out var option) && option != null ? option.EmissionMask : 0;
             // Only a locked Poiyomi shader bakes the values into its code; lilToon reads them all from the material.
-            MaterialObfuscator obfuscator = settings.ObfuscateMaterials && shaderManager.IsPoiyomi(mat.shader) && shaderManager.IsLockPoiyomi(mat) ? materialObfuscator : null;
-            Material newMat = materialEncryptor.CreateEncryptedMaterial(paths.Folders.MatGuid, paths.EncryptedMaterialName(mat), mat, encryptedShader, fallback, mip, auxiliary, processedTexture, Result.keyBytes, 16 - settings.KeySize, encryptor, injector, secrets, emissionMask, obfuscator, obfuscation, Result.meshSecret);
+            MaterialObfuscator obfuscator = settings.ObfuscateMaterials && shaderManager.IsPoiyomi(source.shader) && shaderManager.IsLockPoiyomi(source) ? materialObfuscator : null;
+            Material newMat = materialEncryptor.CreateEncryptedMaterial(paths.Folders.MatGuid, paths.EncryptedMaterialName(mat), source, encryptedShader, fallback, mip, auxiliary, processedTexture, Result.keyBytes, 16 - settings.KeySize, encryptor, injector, secrets, emissionMask, obfuscator, obfuscation, Result.meshSecret);
             Debug.LogFormat("{0} : create encrypted material : {1}", mat.name, AssetDatabase.GetAssetPath(newMat));
 
             if (!Result.encryptedMaterials.ContainsKey(mat))
                 Result.encryptedMaterials.Add(mat, newMat);
-            Result.encryptedEmissionMaps.UnionWith(EmissionEncryption.EncryptedMaps(mat, emissionMask));
+            Result.encryptedEmissionMaps.UnionWith(EmissionEncryption.EncryptedMaps(source, emissionMask));
         }
     }
 }
