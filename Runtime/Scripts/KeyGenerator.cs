@@ -65,15 +65,40 @@ public class KeyGenerator
 
     public static uint SimpleHash(byte[] data, uint hashMagic)
     {
+        return SimpleHash(data, hashMagic, null, null);
+    }
+
+#if UNITY_EDITOR
+    // Mixes the compiled ShaderSecrets into the hash so a ripped material alone cannot be used as a key-verification oracle.
+    // With ShaderSecrets.None (or null) the extra terms cancel to zero, preserving the legacy test vector.
+    public static uint SimpleHash(byte[] data, uint hashMagic, ShaderSecrets secrets)
+    {
+        if (secrets == null || !secrets.IsValid)
+            return SimpleHash(data, hashMagic, null, null);
+        return SimpleHash(data, hashMagic, secrets.KeyMask, secrets.ChachaConstants);
+    }
+#endif
+
+    public static uint SimpleHash(byte[] data, uint hashMagic, uint[] keyMask, uint[] chachaConstants)
+    {
         if (data.Length != 16)
             throw new ArgumentException("Input must be exactly 16 bytes.");
 
-        uint hash = 0x811C9DC5u;
+        uint secretMix = 0u;
+        if (chachaConstants != null && chachaConstants.Length == 4)
+        {
+            uint[] std = Chacha20.StandardConstants;
+            secretMix = (chachaConstants[0] ^ std[0]) ^ (chachaConstants[1] ^ std[1])
+                      ^ (chachaConstants[2] ^ std[2]) ^ (chachaConstants[3] ^ std[3]);
+        }
+
+        uint hash = 0x811C9DC5u ^ secretMix;
         hash *= hashMagic;
 
         for (int i = 0; i < 16; i++)
         {
-            uint k = data[i];
+            uint maskByte = keyMask != null && keyMask.Length == 4 ? ((keyMask[i >> 2] >> ((i & 3) * 8)) & 0xFFu) : 0u;
+            uint k = data[i] ^ maskByte;
 
             k *= 0xcc9e2d51u;
             k = (k << 15) | (k >> 17);

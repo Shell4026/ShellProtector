@@ -45,6 +45,7 @@ namespace Shell.Protector
         public const string Rounds = "_Rounds";
         public const string PasswordHash = "_PasswordHash";
         public const string HashMagic = "_HashMagic";
+        public const string MeshBind = "_ShellMeshBind";
         public const string KeyPrefix = "_Key";
         public const string SourceTexelSize = "_ShellSourceTexelSize";
         public const string SourceSampling = "_ShellSourceSampling";

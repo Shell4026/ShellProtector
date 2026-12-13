@@ -176,7 +176,7 @@ namespace Shell.Protector
         public static void Apply(Material source, Material target, byte[] key, IEncryptor cipher, ShaderSecrets secrets, AssetWriter writer, string folderGuid, int emissionMask = 0)
         {
             if (emissionMask == 0) return;
-            if (cipher is Chacha20 chacha) chacha.Constants = secrets.ChachaConstants;
+            if (cipher is Chacha20 chacha) secrets.ConfigureChacha(chacha);
             key = secrets.MaskKey(key);
             bool poiyomi = AssetManager.GetInstance().IsPoiyomi(source.shader);
             string[] maps = poiyomi ? PoiyomiMaps : LilToonMaps;

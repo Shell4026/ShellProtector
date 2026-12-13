@@ -18,12 +18,16 @@ namespace Shell.Protector
         public int Algorithm { get; set; }
         public int KeySize { get; set; }
         public int SyncSize { get; set; }
+        public bool EnableBroadcastControl { get; set; }
+        public bool BroadcastDefaultOn { get; set; }
         public bool DeleteFolders { get; set; }
         public bool UseSmallMipTexture { get; set; }
         public bool PreserveMMD { get; set; }
         public bool TurnOnAllSafetyFallback { get; set; }
         // Poiyomi only: reset the encrypted materials' values that the locked shader doesn't read.
         public bool ObfuscateMaterials { get; set; }
+        // Mix a per-build 32-bit secret stored in mesh UV7 into the encryption key.
+        public bool BindMeshSecret { get; set; } = true;
         public List<Material> Materials { get; set; } = new List<Material>();
         public Dictionary<Material, ShellProtector.MatOption> MaterialOptions { get; set; } = new Dictionary<Material, ShellProtector.MatOption>();
         public List<SkinnedMeshRenderer> ObfuscationRenderers { get; set; } = new List<SkinnedMeshRenderer>();

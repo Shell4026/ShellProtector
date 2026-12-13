@@ -59,6 +59,7 @@ namespace Shell.Protector
         public string ShaderDirectory(Material material) => Combine(Shader, BaseName(material) + GuidSuffix(material));
         public string Parameters(string name) => Combine(Avatar, Sanitize(name) + ".asset");
         public string ParametersName(string name) => Sanitize(name) + ".asset";
+        public string MenuName(string name) => Sanitize(name) + ".asset";
         public string Controller(RuntimeAnimatorController controller) => Combine(Anim, BaseName(controller) + "_encrypted.controller");
         public string ControllerName(RuntimeAnimatorController controller) => BaseName(controller) + "_encrypted.controller";
         public string AnimationClip(AnimationClip clip, string suffix) => Combine(Anim, BaseName(clip) + suffix + ".anim");

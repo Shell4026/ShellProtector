@@ -60,6 +60,41 @@ namespace Shell.Protector.Tests.Unit
             Assert.That(names.Intersect(oscNames.Select(Obfuscated)), Is.Empty);
         }
 
+        [TestCase(false, 0f)]
+        [TestCase(true, 1f)]
+        public void AddBroadcastControlParameters_AddsLocalOnlyParametersForMultiSync(bool defaultOn, float expectedDefault)
+        {
+            var parameters = (VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionParameters)
+                VrcExpressionParametersTestUtil.AddKeyParameter(CreateBaseParameters(), 12, 2, TestKeys.UserKey);
+
+            ParameterManager.AddBroadcastControlParameters(parameters, 2, TestKeys.UserKey, defaultOn);
+            VrcExpressionParametersTestUtil.ParameterSnapshot[] snapshot = VrcExpressionParametersTestUtil.Read(parameters).ToArray();
+
+            var broadcast = snapshot.Single(p => p.Name == ParameterManager.GetBroadcastKeyName(TestKeys.UserKey));
+            Assert.That(broadcast.Saved, Is.False);
+            Assert.That(broadcast.NetworkSynced, Is.False);
+            Assert.That(broadcast.ValueType, Is.EqualTo("Bool"));
+            Assert.That(broadcast.DefaultValue, Is.EqualTo(expectedDefault));
+
+            var burst = snapshot.Single(p => p.Name == ParameterManager.GetBurstKeyName(TestKeys.UserKey));
+            Assert.That(burst.Saved, Is.False);
+            Assert.That(burst.NetworkSynced, Is.False);
+            Assert.That(burst.ValueType, Is.EqualTo("Bool"));
+            Assert.That(burst.DefaultValue, Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void AddBroadcastControlParameters_SkipsSyncSizeOne()
+        {
+            var parameters = (VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionParameters)
+                VrcExpressionParametersTestUtil.AddKeyParameter(CreateBaseParameters(), 12, 1, TestKeys.UserKey);
+            int before = VrcExpressionParametersTestUtil.Read(parameters).Count;
+
+            ParameterManager.AddBroadcastControlParameters(parameters, 1, TestKeys.UserKey, true);
+
+            Assert.That(VrcExpressionParametersTestUtil.Read(parameters).Count, Is.EqualTo(before));
+        }
+
         private static string Obfuscated(string name) => TestKeys.UserKey.ObfuscateParameter(name);
 
         private static void AssertNoReadableNames(VrcExpressionParametersTestUtil.ParameterSnapshot[] parameters)

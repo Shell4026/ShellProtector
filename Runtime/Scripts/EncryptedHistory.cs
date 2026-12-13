@@ -17,8 +17,9 @@ namespace Shell.Protector
             public string shader;
             public long size;
             public string hash;
-            // What the injected copy bakes in (ShaderSecrets). Encrypting with anything else decrypts to noise.
+            // What the injected copy bakes in (ShaderSecrets / ShaderObfuscation). Encrypting with anything else decrypts to noise.
             public ShaderSecrets secrets;
+            public ShaderObfuscation obfuscation;
         }
 
         [Serializable]
@@ -34,7 +35,8 @@ namespace Shell.Protector
         // 3: ChaCha DXT units cover 4x4 blocks (16x16 texels), one keystream word per block.
         // 4: ChaCha reduced from 8 to 6 rounds.
         // 5: BC7 keeps its pixel codes plain and encrypts 16-byte endpoint records, one keystream per 2x2 blocks.
-        public const int CurrentFormatVersion = 5;
+        // 6: obfuscated shader properties, permuted affine key encoding, decoy properties and secret-mixed SimpleHash.
+        public const int CurrentFormatVersion = 6;
 
         // No initializer on purpose: histories saved before this field existed must deserialize as 0.
         [SerializeField]
@@ -91,7 +93,7 @@ namespace Shell.Protector
             return entry.secrets;
         }
 
-        public void Save(Shader shader, ShaderSecrets secrets)
+        public void Save(Shader shader, ShaderSecrets secrets, ShaderObfuscation obfuscation = null)
         {
             if (AssetManager.GetInstance().IsLilToon(shader))
                 return;
@@ -106,10 +108,11 @@ namespace Shell.Protector
                 shaderHistoryDic[shader].size = size;
                 shaderHistoryDic[shader].hash = hash;
                 shaderHistoryDic[shader].secrets = secrets;
+                shaderHistoryDic[shader].obfuscation = obfuscation;
             }
             else
             {
-                var shaderInfo = new ShaderInfo { shader = shader.name, size = size, hash = hash, secrets = secrets };
+                var shaderInfo = new ShaderInfo { shader = shader.name, size = size, hash = hash, secrets = secrets, obfuscation = obfuscation };
                 shaderHistoryDic.Add(shader, shaderInfo);
                 shaderHistory.Add(shaderInfo);
             }
@@ -117,12 +120,14 @@ namespace Shell.Protector
             EditorUtility.SetDirty(this);
         }
 
-        // With secrets, the copy is returned only if it bakes in those; otherwise it has to be injected again.
-        public Shader IsEncryptedBefore(Shader originalShader, ShaderSecrets secrets = null)
+        // With secrets/obfuscation, the copy is returned only if it bakes in those; otherwise it has to be injected again.
+        public Shader IsEncryptedBefore(Shader originalShader, ShaderSecrets secrets = null, ShaderObfuscation obfuscation = null)
         {
             if (shaderHistoryDic.ContainsKey(originalShader))
             {
                 if (secrets != null && !secrets.Matches(shaderHistoryDic[originalShader].secrets))
+                    return null;
+                if (obfuscation != null && !obfuscation.Matches(shaderHistoryDic[originalShader].obfuscation))
                     return null;
 
                 string dir = AssetDatabase.GetAssetPath(originalShader);

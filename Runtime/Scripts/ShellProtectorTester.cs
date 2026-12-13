@@ -27,57 +27,22 @@ namespace Shell.Protector
 
             // The materials already hold the fixed key bytes of their build, which change on every build, so only the user key bytes are set.
             byte[] passwordBytes = Protector.GetKeyBytes();
+            ShaderObfuscation obfuscation = LilToonShaders.GetObfuscation();
 
-            var renderers = transform.root.GetComponentsInChildren<MeshRenderer>(true);
-            if (renderers != null)
-            {
-                foreach (var r in renderers)
-                {
-                    var mats = r.sharedMaterials;
-                    if (mats == null)
-                    {
-                        Debug.LogWarning(r.gameObject.name + ": can't find sharedMaterials");
-                        continue;
-                    }
-                    foreach (var mat in mats)
-                    {
-                        if (mat == null)
-                            continue;
-                        if (mat.name.Contains("_encrypted") || mat.name.Contains("_duplicated"))
-                        {
-                            for (int i = 16 - UserKeyLength; i < 16; ++i)
-                                mat.SetInt(ShaderProperties.KeyPrefix + i, passwordBytes[i]);
-                        }
-                    }
-                }
-            }
-            var skinnedRenderers = transform.root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-            if (skinnedRenderers != null)
-            {
-                foreach (var r in skinnedRenderers)
-                {
-                    var mats = r.sharedMaterials;
-                    if (mats == null)
-                    {
-                        Debug.LogWarning(r.gameObject.name + ": can't find sharedMaterials");
-                        continue;
-                    }
-                    foreach (var mat in mats)
-                    {
-                        if (mat == null)
-                            continue;
-                        if (mat.name.Contains("_encrypted") || mat.name.Contains("_duplicated"))
-                        {
-                            for (int i = 16 - UserKeyLength; i < 16; ++i)
-                                mat.SetInt(ShaderProperties.KeyPrefix + i, passwordBytes[i]);
-                        }
-                    }
-                }
-            }
+            ApplyKey(transform.root.GetComponentsInChildren<MeshRenderer>(true), passwordBytes, obfuscation, false);
+            ApplyKey(transform.root.GetComponentsInChildren<SkinnedMeshRenderer>(true), passwordBytes, obfuscation, false);
         }
         public void ResetEncryption()
         {
-            var renderers = transform.root.GetComponentsInChildren<MeshRenderer>(true);
+            ShaderObfuscation obfuscation = LilToonShaders.GetObfuscation();
+            ApplyKey(transform.root.GetComponentsInChildren<MeshRenderer>(true), null, obfuscation, true);
+            ApplyKey(transform.root.GetComponentsInChildren<SkinnedMeshRenderer>(true), null, obfuscation, true);
+        }
+
+        void ApplyKey<T>(T[] renderers, byte[] passwordBytes, ShaderObfuscation obfuscation, bool reset) where T : Renderer
+        {
+            if (renderers == null)
+                return;
             foreach (var r in renderers)
             {
                 var mats = r.sharedMaterials;
@@ -90,31 +55,16 @@ namespace Shell.Protector
                 {
                     if (mat == null)
                         continue;
-                        if (mat.name.Contains("_encrypted") || mat.name.Contains("_duplicated"))
-                        {
-                            for (int i = 16 - UserKeyLength; i < 16; ++i)
-                                mat.SetInt(ShaderProperties.KeyPrefix + i, 0);
-                        }
-                }
-            }
-            var skinnedRenderers = transform.root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-            foreach (var r in skinnedRenderers)
-            {
-                var mats = r.sharedMaterials;
-                if (mats == null)
-                {
-                    Debug.LogWarning(r.gameObject.name + ": can't find sharedMaterials");
-                    continue;
-                }
-                foreach (var mat in mats)
-                {
-                    if (mat == null)
+                    if (!mat.name.Contains("_encrypted") && !mat.name.Contains("_duplicated"))
                         continue;
-                        if (mat.name.Contains("_encrypted") || mat.name.Contains("_duplicated"))
-                        {
-                            for (int i = 16 - UserKeyLength; i < 16; ++i)
-                                mat.SetInt(ShaderProperties.KeyPrefix + i, 0);
-                        }
+                    for (int i = 16 - UserKeyLength; i < 16; ++i)
+                    {
+                        string prop = obfuscation.GetKeyProperty(i);
+                        if (mat.HasProperty(prop))
+                            mat.SetFloat(prop, reset ? 0f : obfuscation.EncodeKeyValue(i, passwordBytes[i]));
+                        else if (mat.HasProperty(ShaderProperties.KeyPrefix + i))
+                            mat.SetFloat(ShaderProperties.KeyPrefix + i, reset ? 0f : passwordBytes[i]);
+                    }
                 }
             }
         }

@@ -29,10 +29,14 @@ namespace Shell.Protector
             }
             using (timings.Measure("animations"))
                 AddKeyAnimations();
+            if (settings.EnableBroadcastControl && !request.MenuInstalled)
+                KeyBroadcastMenu.Install(Avatar, settings.UserKey, paths, writer, saveAsAsset: true, useModularAvatar: true);
             if (!request.DeferObfuscation)
             {
                 using (timings.Measure("blendshapes"))
                     ObfuscateBlendShapes(clone);
+                using (timings.Measure("meshsecret"))
+                    BindMeshSecrets();
             }
             using (timings.Measure("animations"))
                 ReplaceMaterialsInAnimations(clone);
@@ -125,7 +129,7 @@ namespace Shell.Protector
             // The injected shader draws the rim with the decrypted main color, so a rim slot holding the main texture takes
             // the material's encrypted texture. Any other protected texture there gets the encryption fallback.
             if (poiyomi && (name == "_RimTex" || name == "_Rim2Tex") || lilToon && name == "_RimColorTex")
-                return isMain ? mat.GetTexture(ShaderProperties.EncryptTexture0) : EncryptionFallback;
+                return isMain ? mat.GetTexture(LilToonShaders.GetObfuscation().EncryptTexture0) : EncryptionFallback;
             if (lilToon && name == "_RimShadeMask")
                 return isMain ? GetLargestFallback(processed) : EncryptionFallback;
             if (poiyomi && name == "_OutlineTexture" || lilToon && name == "_OutlineTex")
@@ -240,8 +244,9 @@ namespace Shell.Protector
             AnimatorController fx = GetFx(Avatar);
 
             string animationDir = writer.ResolveFolderPath(paths.Folders.AnimGuid);
-            AnimatorManager.CreateKeyAnimations(OutputPaths.Combine(settings.RuntimeDir, "Animations"), paths, writer, Result.meshes.ToArray());
-            AnimatorManager.AddKeyLayer(fx, animationDir, settings.KeySize, settings.SyncSize, 3.0f, settings.UserKey);
+            ShaderObfuscation obfuscation = LilToonShaders.GetObfuscation();
+            AnimatorManager.CreateKeyAnimations(OutputPaths.Combine(settings.RuntimeDir, "Animations"), paths, writer, Result.meshes.ToArray(), settings.UserKey, obfuscation);
+            AnimatorManager.AddKeyLayer(fx, animationDir, settings.KeySize, settings.SyncSize, 3.0f, settings.UserKey, settings.EnableBroadcastControl, obfuscation.DecoyKeyCount);
         }
 
         // Runs after the tools that add material swaps (VRCFury) or patch blendshapes by their original names.
@@ -252,9 +257,21 @@ namespace Shell.Protector
                 pipeline.ReplaceMaterialsInAnimations(true);
             using (pipeline.timings.Measure("blendshapes"))
                 pipeline.ObfuscateBlendShapes(false);
+            using (pipeline.timings.Measure("meshsecret"))
+                pipeline.BindMeshSecrets();
             using (pipeline.timings.Measure("save"))
                 AssetDatabase.SaveAssets();
             Debug.LogFormat("[ShellProtector] Deferred pass {0}: {1}", avatar.name, pipeline.timings);
+        }
+
+        public void BindMeshSecrets()
+        {
+            if (Result.meshSecret == 0u || Result.encryptedMaterials.Count == 0)
+                return;
+            EnsureOutputs();
+            string meshBindProperty = LilToonShaders.GetObfuscation().MeshBind;
+            int updated = MeshSecretBinder.BindAvatarMeshes(Avatar, new HashSet<Material>(Result.encryptedMaterials.Values), Result.meshSecret, paths, writer, meshBindProperty, !request.Clone);
+            Debug.LogFormat("[ShellProtector] Bound UV7 mesh secret to {0} mesh(es).", updated);
         }
 
         public void ObfuscateBlendShapes(bool clone)

@@ -38,11 +38,14 @@ namespace Shell.Protector
         SerializedProperty filter;
         SerializedProperty fallback;
         SerializedProperty syncSize;
+        SerializedProperty enableBroadcastControl;
+        SerializedProperty broadcastDefaultOn;
         SerializedProperty deleteFolders;
         SerializedProperty bUseSmallMipTexture;
         SerializedProperty bPreserveMMD;
         SerializedProperty turnOnAllSafetyFallback;
         SerializedProperty obfuscateMaterials;
+        SerializedProperty bindMeshSecret;
         ShellProtectorEditorViewModel viewModel;
         bool forceProgress = false;
         string memoryEstimate = "";
@@ -91,11 +94,14 @@ namespace Shell.Protector
             filter = serializedObject.FindProperty("filter");
             fallback = serializedObject.FindProperty("fallback");
             syncSize = serializedObject.FindProperty("syncSize");
+            enableBroadcastControl = serializedObject.FindProperty("enableBroadcastControl");
+            broadcastDefaultOn = serializedObject.FindProperty("broadcastDefaultOn");
             deleteFolders = serializedObject.FindProperty("deleteFolders");
             bUseSmallMipTexture = serializedObject.FindProperty("useSmallMipTexture");
             bPreserveMMD = serializedObject.FindProperty("preserveMmd");
             turnOnAllSafetyFallback = serializedObject.FindProperty("turnOnAllSafetyFallback");
             obfuscateMaterials = serializedObject.FindProperty("obfuscateMaterials");
+            bindMeshSecret = serializedObject.FindProperty("bindMeshSecret");
             #endregion
             viewModel = new ShellProtectorEditorViewModel(root, syncSize, gameobjectList, materialList);
 
@@ -389,6 +395,28 @@ namespace Shell.Protector
             else
                 Hint(Lang("The OSC program must keep running while you play. Uses the fewest parameters."));
 
+            EditorGUILayout.Space(4);
+            using (new EditorGUI.DisabledScope(syncSize.intValue < 2))
+            {
+                var broadcastLabel = new GUIContent(
+                    Lang("Key broadcast control menu"),
+                    Lang("Adds a VRC menu with a Key Broadcast toggle and a one-shot Sync Once button. Costs no extra sync bits."));
+                enableBroadcastControl.boolValue = EditorGUILayout.Toggle(broadcastLabel, enableBroadcastControl.boolValue);
+                if (syncSize.intValue >= 2 && enableBroadcastControl.boolValue)
+                {
+                    EditorGUI.indentLevel++;
+                    var defaultOnLabel = new GUIContent(
+                        Lang("Broadcast key on load"),
+                        Lang("When off, your own view stays unlocked while others only receive the key when you enable Key Broadcast or tap Sync Once."));
+                    broadcastDefaultOn.boolValue = EditorGUILayout.Toggle(defaultOnLabel, broadcastDefaultOn.boolValue);
+                    EditorGUI.indentLevel--;
+                }
+            }
+            if (syncSize.intValue < 2)
+                Hint(Lang("Key broadcast control requires sync speed 2 or higher."));
+            else if (enableBroadcastControl.boolValue)
+                Hint(Lang("Your own view stays unlocked even while broadcast is off. Sync Once sends the key once and clears the synced parameters."));
+
             viewModel.Refresh();
             if (!viewModel.HasParameterAsset)
                 EditorGUILayout.HelpBox(Lang("Cannot find VRCExpressionParameters in your avatar!"), MessageType.Error);
@@ -465,6 +493,8 @@ namespace Shell.Protector
             var obfuscateLabel = new GUIContent(Lang("Material obfuscation (experimental)"), Lang("Resets the material values that the locked shader doesn't read, so a ripped material doesn't show the settings."));
             obfuscateMaterials.boolValue = EditorGUILayout.Toggle(obfuscateLabel, obfuscateMaterials.boolValue);
             Hint(Lang("Works only with Poiyomi."));
+            var meshSecretLabel = new GUIContent(Lang("Bind decryption to mesh UV7"), Lang("Stores a per-build secret in mesh UV7 so textures fail to decrypt on plain quads or without the avatar's mesh."));
+            bindMeshSecret.boolValue = EditorGUILayout.Toggle(meshSecretLabel, bindMeshSecret.boolValue);
 
             EditorGUILayout.Space(10);
             GUILayout.Label(Lang("Output"), EditorStyles.boldLabel);

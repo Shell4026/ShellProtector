@@ -124,7 +124,15 @@ namespace Shell.Protector
             { "Obfuscated meshes", "난독화할 메쉬" },
             { "Output", "출력" },
             { "Clean the output folder", "출력 폴더 비우기" },
-            { "Chacha8 test", "Chacha8 테스트" }
+            { "Chacha8 test", "Chacha8 테스트" },
+            { "Key broadcast control menu", "키 송출 제어 메뉴 (프라이버시 잠금 / 1회 송출)" },
+            { "Adds a VRC menu with a Key Broadcast toggle and a one-shot Sync Once button. Costs no extra sync bits.", "키 송출 토글과 1회성 버스트 송출 버튼이 있는 VRC 메뉴를 추가합니다. 추가 동기화 비트를 쓰지 않습니다." },
+            { "Broadcast key on load", "로드 시 키 자동 송출" },
+            { "When off, your own view stays unlocked while others only receive the key when you enable Key Broadcast or tap Sync Once.", "꺼두면 본인 화면은 복호화된 상태로 유지되고, 다른 사람에게는 메뉴에서 송출을 켜거나 1회 송출을 누를 때만 키가 전달됩니다." },
+            { "Key broadcast control requires sync speed 2 or higher.", "키 송출 제어 메뉴는 동기화 속도 2 이상에서 사용할 수 있습니다." },
+            { "Your own view stays unlocked even while broadcast is off. Sync Once sends the key once and clears the synced parameters.", "송출이 꺼져 있어도 본인 화면은 계속 복호화됩니다. 1회 송출은 키를 한 번 보낸 뒤 동기화 파라미터를 즉시 초기화합니다." },
+            { "Bind decryption to mesh UV7", "메시 UV7 시크릿 바인딩" },
+            { "Stores a per-build secret in mesh UV7 so textures fail to decrypt on plain quads or without the avatar's mesh.", "빌드마다 생성한 시크릿을 메시 UV7에 기록해, 아바타 메시가 없거나 단순 Quad로 텍스쳐를 구우려 하면 복호화에 실패하게 만듭니다." }
         };
 
             var jpStrings = new Dictionary<string, string>()
@@ -231,7 +239,15 @@ namespace Shell.Protector
             { "Obfuscated meshes", "難読化するメッシュ" },
             { "Output", "出力" },
             { "Clean the output folder", "出力フォルダーを空にする" },
-            { "Chacha8 test", "Chacha8テスト" }
+            { "Chacha8 test", "Chacha8テスト" },
+            { "Key broadcast control menu", "キー送信制御メニュー（プライバシーロック / 1回送信）" },
+            { "Adds a VRC menu with a Key Broadcast toggle and a one-shot Sync Once button. Costs no extra sync bits.", "キー送信トグルと1回限りの送信ボタンを持つVRCメニューを追加します。追加の同期ビットは消費しません。" },
+            { "Broadcast key on load", "読み込み時にキーを自動送信" },
+            { "When off, your own view stays unlocked while others only receive the key when you enable Key Broadcast or tap Sync Once.", "オフにすると自分の画面は復号されたまま維持され、メニューから送信をオンにするか1回送信を押したときだけ他人にキーが送られます。" },
+            { "Key broadcast control requires sync speed 2 or higher.", "キー送信制御メニューは同期速度2以上で使用できます。" },
+            { "Your own view stays unlocked even while broadcast is off. Sync Once sends the key once and clears the synced parameters.", "送信がオフでも自分の画面は復号されたままです。1回送信はキーを1度送った後、同期パラメータを即座にクリアします。" },
+            { "Bind decryption to mesh UV7", "メッシュUV7シークレット結合" },
+            { "Stores a per-build secret in mesh UV7 so textures fail to decrypt on plain quads or without the avatar's mesh.", "ビルドごとのシークレットをメッシュのUV7に書き込み、アバターメッシュなしや単純なQuadでのテクスチャベイクでは復号に失敗させます。" }
         };
 
             languageMap.Add("kor", koreanStrings);

@@ -125,7 +125,7 @@ namespace Shell.Protector
         public static EncryptResult EncryptTexture(Texture2D texture, byte[] key, IEncryptor encryptor, ShaderSecrets secrets)
         {
             if (encryptor is Chacha20 chacha)
-                chacha.Constants = secrets.ChachaConstants;
+                secrets.ConfigureChacha(chacha);
             return EncryptTexture(texture, secrets.MaskKey(key), encryptor);
         }
 

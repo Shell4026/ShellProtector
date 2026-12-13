@@ -33,14 +33,15 @@ namespace lilToon
             //isShowRenderMode = false;
 
             //LoadCustomLanguage("");
-            mipTexture = FindProperty(ShaderProperties.MipTexture, props);
-            encryptedTexture0 = FindProperty(ShaderProperties.EncryptTexture0, props);
-            encryptedTexture1 = FindProperty(ShaderProperties.EncryptTexture1, props);
-            passwordHash = FindProperty(ShaderProperties.PasswordHash, props);
-            hashMagic = FindProperty(ShaderProperties.HashMagic, props);
+            ShaderObfuscation obf = LilToonShaders.GetObfuscation();
+            mipTexture = FindProperty(obf.MipTexture, props, false) ?? FindProperty(ShaderProperties.MipTexture, props, false);
+            encryptedTexture0 = FindProperty(obf.EncryptTexture0, props, false) ?? FindProperty(ShaderProperties.EncryptTexture0, props, false);
+            encryptedTexture1 = FindProperty(obf.EncryptTexture1, props, false) ?? FindProperty(ShaderProperties.EncryptTexture1, props, false);
+            passwordHash = FindProperty(obf.PasswordHash, props, false) ?? FindProperty(ShaderProperties.PasswordHash, props, false);
+            hashMagic = FindProperty(obf.HashMagic, props, false) ?? FindProperty(ShaderProperties.HashMagic, props, false);
 
             for (int i = 0; i < key.Length; ++i)
-				key[i] = FindProperty(ShaderProperties.KeyPrefix + i, props);
+                key[i] = FindProperty(obf.GetKeyProperty(i), props, false) ?? FindProperty(ShaderProperties.KeyPrefix + i, props, false);
         }
 
         protected override void DrawCustomProperties(Material material)
@@ -70,22 +71,31 @@ namespace lilToon
                 EditorGUILayout.EndVertical();
                 EditorGUILayout.EndVertical();
 				
-                m_MaterialEditor.ShaderProperty(passwordHash, "Password hash");
-                m_MaterialEditor.ShaderProperty(hashMagic, "Hash Salt");
+                if (passwordHash != null)
+                    m_MaterialEditor.ShaderProperty(passwordHash, "Password hash");
+                if (hashMagic != null)
+                    m_MaterialEditor.ShaderProperty(hashMagic, "Hash Salt");
 
                 showPassword = Foldout("Keys", "Keys", showPassword);
-				if(showPassword)
-				{
-					for(int i = 0; i < key.Length; ++i)
-					{
+                if (showPassword)
+                {
+                    for (int i = 0; i < key.Length; ++i)
+                    {
                         if (key[i] == null)
                             continue;
-						m_MaterialEditor.ShaderProperty(key[i], "Key" + i);
-					}
-				}
+                        m_MaterialEditor.ShaderProperty(key[i], "Key" + i);
+                    }
+                }
 
-                var hash = KeyGenerator.SimpleHash(key.Select(k => (byte)Mathf.RoundToInt(k.floatValue)).ToArray(), (uint)hashMagic.intValue);
-                EditorGUILayout.LabelField("Password hash", hash.ToString());
+                if (hashMagic != null && key.All(k => k != null))
+                {
+                    ShaderObfuscation obf = LilToonShaders.GetObfuscation();
+                    byte[] decoded = new byte[16];
+                    for (int i = 0; i < 16; ++i)
+                        decoded[i] = key[i].name == obf.GetKeyProperty(i) ? obf.DecodeKeyValue(i, key[i].floatValue) : (byte)Mathf.RoundToInt(key[i].floatValue);
+                    var hash = KeyGenerator.SimpleHash(decoded, (uint)hashMagic.intValue, LilToonShaders.GetSecrets());
+                    EditorGUILayout.LabelField("Password hash", hash.ToString());
+                }
             }
         }
 

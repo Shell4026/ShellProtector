@@ -61,6 +61,8 @@ namespace Shell.Protector
         public GameObject avatar { get; set; }
         // The 16 key bytes of this build: new fixed bytes, then the user key.
         public byte[] keyBytes { get; set; }
+        // Per-build 32-bit secret written into mesh UV7 and mixed into the encryption key (0 disables mesh binding).
+        public uint meshSecret { get; set; }
         public HashSet<GameObject> meshes { get; } = new HashSet<GameObject>();
         public Dictionary<Material, Material> encryptedMaterials { get; } = new Dictionary<Material, Material>();
         public Dictionary<Texture2D, ProcessedTexture> processedTextures { get; } = new Dictionary<Texture2D, ProcessedTexture>();

@@ -85,11 +85,12 @@ void ShellEmissionDecryptUnit(Texture2D data, uint unit, int width, int mip, uin
     words[0] = ShellEmissionLoad(data, int2(first & (width - 1), first >> shift), mip);
     words[1] = ShellEmissionLoad(data, int2((first + 1) & (width - 1), (first + 1) >> shift), mip);
 #endif
+    const uint4 meshKey = ShellMeshKeyWords();
     const uint key[4] = {
-        _SHELL_PROTECTOR_KEY_MASK0 ^ ((uint)round(_Key0) | ((uint)round(_Key1) << 8) | ((uint)round(_Key2) << 16) | ((uint)round(_Key3) << 24)) ^ (0x53450000u + slot),
-        _SHELL_PROTECTOR_KEY_MASK1 ^ ((uint)round(_Key4) | ((uint)round(_Key5) << 8) | ((uint)round(_Key6) << 16) | ((uint)round(_Key7) << 24)) ^ emissionDomain,
-        _SHELL_PROTECTOR_KEY_MASK2 ^ ((uint)round(_Key8) | ((uint)round(_Key9) << 8) | ((uint)round(_Key10) << 16) | ((uint)round(_Key11) << 24)),
-        _SHELL_PROTECTOR_KEY_MASK3 ^ ((uint)round(_Key12) | ((uint)round(_Key13) << 8) | ((uint)round(_Key14) << 16) | ((uint)round(_Key15) << 24)) ^ first ^ ((uint)mip << 24)
+        _SHELL_PROTECTOR_KEY_MASK0 ^ meshKey.x ^ (_SHELL_DECODE_KEY0(_Key0) | (_SHELL_DECODE_KEY1(_Key1) << 8) | (_SHELL_DECODE_KEY2(_Key2) << 16) | (_SHELL_DECODE_KEY3(_Key3) << 24)) ^ (0x53450000u + slot),
+        _SHELL_PROTECTOR_KEY_MASK1 ^ meshKey.y ^ (_SHELL_DECODE_KEY4(_Key4) | (_SHELL_DECODE_KEY5(_Key5) << 8) | (_SHELL_DECODE_KEY6(_Key6) << 16) | (_SHELL_DECODE_KEY7(_Key7) << 24)) ^ emissionDomain,
+        _SHELL_PROTECTOR_KEY_MASK2 ^ meshKey.z ^ (_SHELL_DECODE_KEY8(_Key8) | (_SHELL_DECODE_KEY9(_Key9) << 8) | (_SHELL_DECODE_KEY10(_Key10) << 16) | (_SHELL_DECODE_KEY11(_Key11) << 24)),
+        _SHELL_PROTECTOR_KEY_MASK3 ^ meshKey.w ^ (_SHELL_DECODE_KEY12(_Key12) | (_SHELL_DECODE_KEY13(_Key13) << 8) | (_SHELL_DECODE_KEY14(_Key14) << 16) | (_SHELL_DECODE_KEY15(_Key15) << 24)) ^ first ^ ((uint)mip << 24)
     };
     Decrypt(words, key);
 }

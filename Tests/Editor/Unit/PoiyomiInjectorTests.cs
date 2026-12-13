@@ -45,6 +45,7 @@ VertexOut vert(appdata v)
 
             Assert.That(Regex.Matches(actual, Regex.Escape(WrappedFunction)).Count, Is.EqualTo(2));
             Assert.That(actual, Does.EndWith(otherFunction));
+            Assert.That(Regex.Matches(actual, @"o\.shellMeshKey = ShellPackMeshSecret\(v\.shellUvSecret\);").Count, Is.EqualTo(2));
             Assert.That(Regex.Matches(actual, @"o\.isDecrypted = IsDecrypted\(\);").Count, Is.EqualTo(2));
         }
 
@@ -56,8 +57,8 @@ VertexOut vert(appdata v)
 
             string actual = Inject(source);
 
-            Assert.That(Regex.Matches(actual, @"o\.isDecrypted = IsDecrypted\(\);\s*return\s+o\s*;").Count,
-                Is.EqualTo(4), "Each vertex return, including early returns, must carry the decryption state.");
+            Assert.That(Regex.Matches(actual, @"o\.shellMeshKey = ShellPackMeshSecret\(v\.shellUvSecret\);\s*_ShellMeshSecret = o\.shellMeshKey;\s*o\.isDecrypted = IsDecrypted\(\);\s*return\s+o\s*;").Count,
+                Is.EqualTo(4), "Each vertex return, including early returns, must carry the mesh secret and decryption state.");
         }
 
         [Test]

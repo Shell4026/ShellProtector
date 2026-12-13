@@ -32,6 +32,8 @@ public static class ParameterManager
         key.ObfuscateParameter((IsOscMultiplexed(syncSize) ? "encrypt_switch" : "sync_switch") + index);
     public static string GetSyncLockName(int syncSize, UserKey key) =>
         key.ObfuscateParameter(IsOscMultiplexed(syncSize) ? "encrypt_lock" : "sync_lock");
+    public static string GetBroadcastKeyName(UserKey key) => key.ObfuscateParameter("broadcast_key");
+    public static string GetBurstKeyName(UserKey key) => key.ObfuscateParameter("burst_key");
     public static string GetIsLocalName() => "IsLocal";
 
 
@@ -109,8 +111,45 @@ public static class ParameterManager
 
         var result = ScriptableObject.CreateInstance<VRCExpressionParameters>();
         result.name = vrcParameters.name + "_encrypted";
-        result.parameters = vrcParameters.parameters.Concat(parameters).ToArray();;
+        result.parameters = vrcParameters.parameters.Concat(parameters).ToArray();
         return result;
+    }
+
+    // Local-only parameters so privacy lock and one-shot burst cost zero sync bits.
+    public static void AddBroadcastControlParameters(VRCExpressionParameters vrcParameters, int syncSize, UserKey key, bool broadcastDefaultOn)
+    {
+        if (vrcParameters == null || IsOscMultiplexed(syncSize))
+            return;
+
+        var list = vrcParameters.parameters != null
+            ? new List<VRCExpressionParameters.Parameter>(vrcParameters.parameters)
+            : new List<VRCExpressionParameters.Parameter>();
+
+        AddIfMissing(list, new VRCExpressionParameters.Parameter
+        {
+            name = GetBroadcastKeyName(key),
+            saved = false,
+            networkSynced = false,
+            valueType = VRCExpressionParameters.ValueType.Bool,
+            defaultValue = broadcastDefaultOn ? 1.0f : 0.0f
+        });
+        AddIfMissing(list, new VRCExpressionParameters.Parameter
+        {
+            name = GetBurstKeyName(key),
+            saved = false,
+            networkSynced = false,
+            valueType = VRCExpressionParameters.ValueType.Bool,
+            defaultValue = 0.0f
+        });
+
+        vrcParameters.parameters = list.ToArray();
+    }
+
+    static void AddIfMissing(List<VRCExpressionParameters.Parameter> list, VRCExpressionParameters.Parameter parameter)
+    {
+        if (list.Any(p => p.name == parameter.name))
+            return;
+        list.Add(parameter);
     }
 }
 }

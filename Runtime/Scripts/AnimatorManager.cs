@@ -135,45 +135,73 @@ namespace Shell.Protector
             return copy;
         }
 
-        public static void CreateKeyAnimations(string animationDir, OutputPaths paths, AssetWriter writer, GameObject[] objs)
+        public static string GetKeyLayerName(UserKey key) => key.ObfuscateParameter("layer_key");
+        public static string GetMuxLayerName(UserKey key) => key.ObfuscateParameter("layer_mux");
+        public static string GetDemuxLayerName(UserKey key) => key.ObfuscateParameter("layer_demux");
+        public static string GetKeyWeightName(UserKey key) => key.ObfuscateParameter("key_weight");
+        public static string GetDecoyParamName(int index, UserKey key) => key.ObfuscateParameter("decoy_" + index);
+        public static string GetKeyClipName(int keyIndex, bool secondKeyClip, UserKey key) =>
+            key.ObfuscateParameter("clip_" + keyIndex + (secondKeyClip ? "_b" : "_a")) + ".anim";
+        public static string GetDecoyClipName(int decoyIndex, bool secondKeyClip, UserKey key) =>
+            key.ObfuscateParameter("dclip_" + decoyIndex + (secondKeyClip ? "_b" : "_a")) + ".anim";
+
+        public static void CreateKeyAnimations(string animationDir, OutputPaths paths, AssetWriter writer, GameObject[] objs, UserKey key = null, ShaderObfuscation obfuscation = null)
         {
-            string[] files = Directory.GetFiles(animationDir);
-            foreach (string file in files)
+            obfuscation = obfuscation ?? ShaderObfuscation.Identity;
+            if (key == null)
             {
-                string filename = Path.GetFileName(file);
-                if (!filename.Contains(".anim"))
-                    continue;
-                if (filename.Contains("dummy"))
-                    continue;
-
-                if (!writer.CopyAssetToFolder(file, paths.Folders.AnimGuid, filename, out string path))
-                    continue;
-                AnimationClip clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
-                if (clip == null)
-                    continue;
-
-                Match match = Regex.Match(filename, "key(\\d+).*?\\.anim");
-                int n = 0;
-                if (match.Success)
-                    n = int.Parse(match.Groups[1].ToString());
-
-                foreach (var obj in objs)
+                string[] files = Directory.GetFiles(animationDir);
+                foreach (string file in files)
                 {
-                    AddKeyCurve(clip, obj, n, filename.Contains("_"));
+                    string filename = Path.GetFileName(file);
+                    if (!filename.Contains(".anim") || filename.Contains("dummy"))
+                        continue;
+
+                    if (!writer.CopyAssetToFolder(file, paths.Folders.AnimGuid, filename, out string path))
+                        continue;
+                    AnimationClip clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
+                    if (clip == null)
+                        continue;
+
+                    Match match = Regex.Match(filename, "key(\\d+).*?\\.anim");
+                    int n = match.Success ? int.Parse(match.Groups[1].ToString()) : 0;
+                    bool second = filename.Contains("_");
+                    foreach (var obj in objs)
+                        AddKeyCurve(clip, obj, obfuscation.GetKeyProperty(n), second, obfuscation.IsKeyInverted(n), obfuscation.GetKeyBias(n));
                 }
+                return;
+            }
+
+            for (int n = 0; n < ShaderObfuscation.KeyCount; ++n)
+            {
+                CreateAnimatedPropertyClip(paths, writer, objs, GetKeyClipName(n, false, key), obfuscation.GetKeyProperty(n), false, obfuscation.IsKeyInverted(n), obfuscation.GetKeyBias(n));
+                CreateAnimatedPropertyClip(paths, writer, objs, GetKeyClipName(n, true, key), obfuscation.GetKeyProperty(n), true, obfuscation.IsKeyInverted(n), obfuscation.GetKeyBias(n));
+            }
+            for (int d = 0; d < obfuscation.DecoyKeyCount; ++d)
+            {
+                CreateAnimatedPropertyClip(paths, writer, objs, GetDecoyClipName(d, false, key), obfuscation.GetDecoyKeyProperty(d), false, obfuscation.IsDecoyInverted(d), obfuscation.GetDecoyBias(d));
+                CreateAnimatedPropertyClip(paths, writer, objs, GetDecoyClipName(d, true, key), obfuscation.GetDecoyKeyProperty(d), true, obfuscation.IsDecoyInverted(d), obfuscation.GetDecoyBias(d));
             }
         }
 
-        static void AddKeyCurve(AnimationClip clip, GameObject obj, int keyIndex, bool secondKeyClip)
+        static void CreateAnimatedPropertyClip(OutputPaths paths, AssetWriter writer, GameObject[] objs, string fileName, string propertyName, bool secondKeyClip, bool invert, int bias)
+        {
+            var clip = new AnimationClip { name = Path.GetFileNameWithoutExtension(fileName) };
+            foreach (var obj in objs)
+                AddKeyCurve(clip, obj, propertyName, secondKeyClip, invert, bias);
+            writer.CreateAssetInFolder(clip, paths.Folders.AnimGuid, fileName);
+        }
+
+        static void AddKeyCurve(AnimationClip clip, GameObject obj, string propertyName, bool secondKeyClip, bool invert, int bias)
         {
             var binding = new EditorCurveBinding
             {
                 path = GetAnimationPath(obj.transform),
-                propertyName = "material." + ShaderProperties.KeyPrefix + keyIndex,
+                propertyName = "material." + propertyName,
                 type = obj.GetComponent<SkinnedMeshRenderer>() == null ? typeof(MeshRenderer) : typeof(SkinnedMeshRenderer)
             };
 
-            AnimationUtility.SetEditorCurve(clip, binding, CreateKeyCurve(secondKeyClip));
+            AnimationUtility.SetEditorCurve(clip, binding, CreateKeyCurve(secondKeyClip, invert, bias));
         }
 
         static string GetAnimationPath(Transform transform)
@@ -197,34 +225,35 @@ namespace Shell.Protector
 
         public static AnimationCurve CreateKeyCurve(bool secondKeyClip)
         {
-            if (!secondKeyClip)
-            {
-                return new AnimationCurve(
-                    new Keyframe(0, -128, -1919.995f, 59.999996f),
-                    new Keyframe(KeyCurveEnd, 0, 59.999996f, -1919.995f)
-                );
-            }
+            return CreateKeyCurve(secondKeyClip, false, 0);
+        }
 
+        public static AnimationCurve CreateKeyCurve(bool secondKeyClip, bool invert, int bias)
+        {
+            float sign = invert ? -1f : 1f;
+            float endValue = secondKeyClip ? bias + sign * UserKey.MaxKeyByte : bias;
+            float startValue = endValue - sign * 128f;
+            float slope = sign * 59.999996f;
             return new AnimationCurve(
-                new Keyframe(0, UserKey.MaxKeyByte - 128, 423.3333f, 60.000004f),
-                new Keyframe(KeyCurveEnd, UserKey.MaxKeyByte, 59.999996f, 60)
+                new Keyframe(0, startValue, -sign * 1919.995f, slope),
+                new Keyframe(KeyCurveEnd, endValue, slope, secondKeyClip ? sign * 60f : -sign * 1919.995f)
             );
         }
 
-        private static BlendTree[] CreateKeyTree(string animationDir, int keyLength, float speed, UserKey key)
+        private static BlendTree[] CreateKeyTree(string animationDir, int keyLength, float speed, UserKey key, int decoyCount)
         {
-            BlendTree[] tree = new BlendTree[keyLength];
+            var entries = new List<(string orderKey, BlendTree tree)>(keyLength + decoyCount);
             int offset = 16 - keyLength;
             for (int i = 0; i < keyLength; ++i)
             {
                 BlendTree keyTree = new BlendTree();
-                keyTree.name = "key" + i;
+                keyTree.name = key.ObfuscateParameter("tree_" + i);
                 keyTree.blendType = BlendTreeType.Simple1D;
                 keyTree.blendParameter = ParameterManager.GetKeyName(i, key);
                 keyTree.useAutomaticThresholds = false;
 
-                Motion motion0 = AssetDatabase.LoadAssetAtPath(Path.Combine(animationDir, "key" + (i + offset) + ".anim"), typeof(AnimationClip)) as AnimationClip;
-                Motion motion1 = AssetDatabase.LoadAssetAtPath(Path.Combine(animationDir, "key" + (i + offset) + "_2.anim"), typeof(AnimationClip)) as AnimationClip;
+                Motion motion0 = LoadClipOrFallback(animationDir, GetKeyClipName(i + offset, false, key), "key" + (i + offset) + ".anim");
+                Motion motion1 = LoadClipOrFallback(animationDir, GetKeyClipName(i + offset, true, key), "key" + (i + offset) + "_2.anim");
 
                 keyTree.AddChild(motion0, -1);
                 keyTree.AddChild(motion1, 1);
@@ -234,9 +263,42 @@ namespace Shell.Protector
                     motions[j].timeScale = speed;
                 keyTree.children = motions;
 
-                tree[i] = keyTree;
+                entries.Add((key.ObfuscateParameter("order_k_" + i), keyTree));
             }
-            return tree;
+
+            for (int d = 0; d < decoyCount; ++d)
+            {
+                Motion motion0 = AssetDatabase.LoadAssetAtPath<AnimationClip>(Path.Combine(animationDir, GetDecoyClipName(d, false, key)));
+                Motion motion1 = AssetDatabase.LoadAssetAtPath<AnimationClip>(Path.Combine(animationDir, GetDecoyClipName(d, true, key)));
+                if (motion0 == null || motion1 == null)
+                    continue;
+
+                BlendTree decoyTree = new BlendTree();
+                decoyTree.name = key.ObfuscateParameter("dtree_" + d);
+                decoyTree.blendType = BlendTreeType.Simple1D;
+                decoyTree.blendParameter = GetDecoyParamName(d, key);
+                decoyTree.useAutomaticThresholds = false;
+                decoyTree.AddChild(motion0, -1);
+                decoyTree.AddChild(motion1, 1);
+
+                ChildMotion[] motions = decoyTree.children;
+                for (int j = 0; j < motions.Length; ++j)
+                    motions[j].timeScale = speed;
+                decoyTree.children = motions;
+
+                entries.Add((key.ObfuscateParameter("order_d_" + d), decoyTree));
+            }
+
+            entries.Sort((a, b) => string.CompareOrdinal(a.orderKey, b.orderKey));
+            return entries.Select(e => e.tree).ToArray();
+        }
+
+        static AnimationClip LoadClipOrFallback(string animationDir, string obfuscatedName, string legacyName)
+        {
+            AnimationClip clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(Path.Combine(animationDir, obfuscatedName));
+            if (clip != null)
+                return clip;
+            return AssetDatabase.LoadAssetAtPath<AnimationClip>(Path.Combine(animationDir, legacyName));
         }
 
         private static AnimatorConditionMode[] GetSwitchConditions(int switchCount, int index)
@@ -252,20 +314,22 @@ namespace Shell.Protector
             return mode;
         }
 
-        private static void AddTransition(AnimatorStateTransition transition, int keyLength, int syncSize, int idx, UserKey key)
+        private static void AddTransition(AnimatorStateTransition transition, int keyLength, int syncSize, int idx, UserKey key, bool remoteOnly = false)
         {
+            if (remoteOnly)
+                transition.AddCondition(AnimatorConditionMode.IfNot, 0, ParameterManager.GetIsLocalName());
             transition.AddCondition(AnimatorConditionMode.IfNot, 0, ParameterManager.GetSyncLockName(syncSize, key));
             AnimatorConditionMode[] switchConditions = GetSwitchConditions(ShellProtector.GetRequiredSwitchCount(keyLength, syncSize), idx);
             for (int i = 0; i < switchConditions.Length; ++i)
                 transition.AddCondition(switchConditions[i], 0, ParameterManager.GetSyncSwitchName(i, syncSize, key));
         }
 
-        private static void AddParameters(AnimatorController anim, int keyLength, int syncSize, UserKey key)
+        private static void AddParameters(AnimatorController anim, int keyLength, int syncSize, UserKey key, bool broadcastControl, int decoyCount)
         {
             AddParameterIfMissing(anim, new AnimatorControllerParameter
             {
                 defaultFloat = 1.0f,
-                name = "key_weight",
+                name = GetKeyWeightName(key),
                 type = AnimatorControllerParameterType.Float
             });
 
@@ -279,6 +343,9 @@ namespace Shell.Protector
             for (var i = 0; i < keyLength; ++i)
                 AddParameterIfMissing(anim, ParameterManager.GetKeyName(i, key), AnimatorControllerParameterType.Float);
 
+            for (var d = 0; d < decoyCount; ++d)
+                AddParameterIfMissing(anim, GetDecoyParamName(d, key), AnimatorControllerParameterType.Float);
+
             AddParameterIfMissing(anim, ParameterManager.GetSyncLockName(syncSize, key), AnimatorControllerParameterType.Bool);
             var switchCount = ShellProtector.GetRequiredSwitchCount(keyLength, syncSize);
 
@@ -291,6 +358,12 @@ namespace Shell.Protector
                 AddParameterIfMissing(anim, ParameterManager.GetSyncedKeyName(i, syncSize, key), AnimatorControllerParameterType.Float);
             for (var i = 0; i < switchCount; ++i)
                 AddParameterIfMissing(anim, ParameterManager.GetSyncSwitchName(i, syncSize, key), AnimatorControllerParameterType.Bool);
+
+            if (broadcastControl)
+            {
+                AddParameterIfMissing(anim, ParameterManager.GetBroadcastKeyName(key), AnimatorControllerParameterType.Bool);
+                AddParameterIfMissing(anim, ParameterManager.GetBurstKeyName(key), AnimatorControllerParameterType.Bool);
+            }
         }
 
         private static void AddParameterIfMissing(AnimatorController anim, string name, AnimatorControllerParameterType type)
@@ -309,7 +382,46 @@ namespace Shell.Protector
             anim.AddParameter(parameter);
         }
 
-        static readonly string[] keyLayerNames = { "ShellProtector", "ShellProtectorMux", "ShellProtectorDemux" };
+        static readonly string[] legacyKeyLayerNames = { "ShellProtector", "ShellProtectorMux", "ShellProtectorDemux", "ShellProtectorDriver" };
+
+        static bool IsHex16(string s)
+        {
+            if (s == null || s.Length != 16)
+                return false;
+            for (int i = 0; i < s.Length; ++i)
+            {
+                char c = s[i];
+                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+                    return false;
+            }
+            return true;
+        }
+
+        public static bool IsKeyLayer(AnimatorControllerLayer layer)
+        {
+            if (layer == null)
+                return false;
+            if (legacyKeyLayerNames.Contains(layer.name))
+                return true;
+            if (!IsHex16(layer.name) || layer.stateMachine == null)
+                return false;
+
+            ChildAnimatorState[] states = layer.stateMachine.states;
+            if (states == null || states.Length == 0)
+                return false;
+
+            if (states.Length == 1 && IsHex16(states[0].state.name) && states[0].state.motion is BlendTree tree &&
+                tree.blendType == BlendTreeType.Direct && IsHex16(tree.blendParameter))
+                return true;
+
+            if (states.All(s => IsHex16(s.state.name)) &&
+                states.SelectMany(s => s.state.behaviours.OfType<VRCAvatarParameterDriver>())
+                    .SelectMany(d => d.parameters)
+                    .Any(p => IsHex16(p.name)))
+                return true;
+
+            return false;
+        }
 
         // Key layers from an earlier build (for example copied into the original FX) drive the parameters of another salt
         // or key size, so they are always built again.
@@ -317,42 +429,45 @@ namespace Shell.Protector
         {
             for (int i = anim.layers.Length - 1; i >= 0; --i)
             {
-                if (keyLayerNames.Contains(anim.layers[i].name))
+                if (IsKeyLayer(anim.layers[i]))
                     anim.RemoveLayer(i);
             }
         }
 
-        public static void AddKeyLayer(AnimatorController anim, string animationDir, int keyLength, int syncSize, float speed, UserKey key)
+        public static void AddKeyLayer(AnimatorController anim, string animationDir, int keyLength, int syncSize, float speed, UserKey key, bool enableBroadcastControl = false, int decoyCount = ShaderObfuscation.DecoyCount)
         {
             RemoveKeyLayers(anim);
 
-            AddParameters(anim, keyLength, syncSize, key);
+            bool broadcastControl = enableBroadcastControl && !ParameterManager.IsOscMultiplexed(syncSize);
+            string keyWeight = GetKeyWeightName(key);
+            AddParameters(anim, keyLength, syncSize, key, broadcastControl, decoyCount);
 
-            AddMuxLayer(anim, keyLength, syncSize, 0.15f, 0.15f, 0.1f, 0.1f, key);
-            AddDemuxLayer(anim, keyLength, syncSize, key);
+            int[] stepOrder = GetStepOrder(keyLength / syncSize, syncSize, key);
+            AddMuxLayer(anim, keyLength, syncSize, 0.15f, 0.15f, 0.1f, 0.1f, key, broadcastControl, stepOrder);
+            AddDemuxLayer(anim, keyLength, syncSize, key, broadcastControl, decoyCount, stepOrder);
 
             AnimatorStateMachine stateMachine = new AnimatorStateMachine
             {
-                name = anim.MakeUniqueLayerName("ShellProtector"),
+                name = anim.MakeUniqueLayerName(GetKeyLayerName(key)),
                 hideFlags = HideFlags.HideInHierarchy
             };
             AssetDatabase.AddObjectToAsset(stateMachine, anim);
             anim.AddLayer(new AnimatorControllerLayer { name = stateMachine.name, defaultWeight = 1.0f, stateMachine = stateMachine });
 
             var layer = anim.layers[anim.layers.Length - 1];
-            var state = layer.stateMachine.AddState("keys");
+            var state = layer.stateMachine.AddState(key.ObfuscateParameter("state_keys"));
 
             BlendTree rootTree = new BlendTree
             {
-                name = "key_root",
+                name = key.ObfuscateParameter("tree_root"),
                 blendType = BlendTreeType.Direct,
-                blendParameter = "key_weight"
+                blendParameter = keyWeight
             };
             AssetDatabase.AddObjectToAsset(rootTree, anim);
             state.motion = rootTree;
 
-            var keyTrees = CreateKeyTree(animationDir, keyLength, speed, key);
-            for (int i = 0; i < keyLength; ++i)
+            var keyTrees = CreateKeyTree(animationDir, keyLength, speed, key, decoyCount);
+            for (int i = 0; i < keyTrees.Length; ++i)
             {
                 rootTree.AddChild(keyTrees[i]);
                 AssetDatabase.AddObjectToAsset(keyTrees[i], anim);
@@ -360,9 +475,19 @@ namespace Shell.Protector
 
             ChildMotion[] children = rootTree.children;
             for (int i = 0; i < children.Length; ++i)
-                children[i].directBlendParameter = "key_weight";
+                children[i].directBlendParameter = keyWeight;
 
             rootTree.children = children;
+        }
+
+        // For syncSize >= 2 both mux and demux live in the avatar, so we permute the switch codes per avatar.
+        // For syncSize == 1 the OSC app drives encrypt_switch* in binary order, so the mapping stays identity.
+        public static int[] GetStepOrder(int steps, int syncSize, UserKey key)
+        {
+            int[] order = Enumerable.Range(0, steps).ToArray();
+            if (ParameterManager.IsOscMultiplexed(syncSize))
+                return order;
+            return order.OrderBy(i => key.ObfuscateParameter("step_" + i), System.StringComparer.Ordinal).ToArray();
         }
 
         private static void AddSyncEnabledCondition(AnimatorStateTransition transition)
@@ -372,7 +497,7 @@ namespace Shell.Protector
 
         // VRChat sends synced parameters at most 10 times a second, so each wait must be long enough for remote players
         // to see every lock state.
-        private static void AddMuxLayer(AnimatorController anim, int keyLength, int syncSize, float settleTime, float unlockedTime, float interval, float delay, UserKey key)
+        private static void AddMuxLayer(AnimatorController anim, int keyLength, int syncSize, float settleTime, float unlockedTime, float interval, float delay, UserKey key, bool broadcastControl, int[] stepOrder)
         {
             // With a sync speed of 1 the OSC app multiplexes the key itself.
             if (ParameterManager.IsOscMultiplexed(syncSize))
@@ -380,13 +505,44 @@ namespace Shell.Protector
 
             var stateMachine = new AnimatorStateMachine
             {
-                name = anim.MakeUniqueLayerName("ShellProtectorMux"),
+                name = anim.MakeUniqueLayerName(GetMuxLayerName(key)),
                 hideFlags = HideFlags.HideInHierarchy
             };
             AssetDatabase.AddObjectToAsset(stateMachine, anim);
             anim.AddLayer(new AnimatorControllerLayer { name = stateMachine.name, defaultWeight = 1.0f, stateMachine = stateMachine });
             var layer = anim.layers[anim.layers.Length - 1];
-            var idle = layer.stateMachine.AddState("Idle", new Vector3(0, 0));
+            var idle = layer.stateMachine.AddState(key.ObfuscateParameter("mux_idle"), new Vector3(0, 0));
+
+            int switchCount = ShellProtector.GetRequiredSwitchCount(keyLength, syncSize);
+            if (broadcastControl)
+            {
+                // Keep sync_lock on while idle so remote players keep latched keys while late joiners only see zeros.
+                var idleDriver = idle.AddStateMachineBehaviour<VRCAvatarParameterDriver>();
+                idleDriver.parameters.Add(new VRC_AvatarParameterDriver.Parameter
+                {
+                    type = VRC_AvatarParameterDriver.ChangeType.Set,
+                    name = ParameterManager.GetSyncLockName(syncSize, key),
+                    value = 1
+                });
+                for (var i = 0; i < syncSize; i++)
+                {
+                    idleDriver.parameters.Add(new VRC_AvatarParameterDriver.Parameter
+                    {
+                        type = VRC_AvatarParameterDriver.ChangeType.Set,
+                        name = ParameterManager.GetSyncedKeyName(i, syncSize, key),
+                        value = 0
+                    });
+                }
+                for (var i = 0; i < switchCount; i++)
+                {
+                    idleDriver.parameters.Add(new VRC_AvatarParameterDriver.Parameter
+                    {
+                        type = VRC_AvatarParameterDriver.ChangeType.Set,
+                        name = ParameterManager.GetSyncSwitchName(i, syncSize, key),
+                        value = 0
+                    });
+                }
+            }
 
             var steps = keyLength / syncSize;
             var syncStates = new AnimatorState[steps];
@@ -398,9 +554,10 @@ namespace Shell.Protector
             layer.stateMachine.exitPosition = new Vector3(x * 4, y * (steps - 1));
             for (var step = 0; step < steps; step++)
             {
-                var lockState = layer.stateMachine.AddState("mux" + step + "_lock", new Vector3(x * 1, y * step));
-                var syncState = layer.stateMachine.AddState("mux" + step + "_sync", new Vector3(x * 2, y * step));
-                var unlockState = layer.stateMachine.AddState("mux" + step + "_unlock", new Vector3(x * 3, y * step));
+                int chunk = stepOrder[step];
+                var lockState = layer.stateMachine.AddState(key.ObfuscateParameter("mux_l_" + step), new Vector3(x * 1, y * step));
+                var syncState = layer.stateMachine.AddState(key.ObfuscateParameter("mux_s_" + step), new Vector3(x * 2, y * step));
+                var unlockState = layer.stateMachine.AddState(key.ObfuscateParameter("mux_u_" + step), new Vector3(x * 3, y * step));
 
                 // A parameter driver runs when the transition into its state starts, and the next transition waits for that one
                 // to finish, so each wait is the duration of the transition into the state whose driver acts before it.
@@ -422,6 +579,16 @@ namespace Shell.Protector
                     transition.hasExitTime = false;
                     transition.duration = delay;
                     AddSyncEnabledCondition(transition);
+                    if (broadcastControl)
+                    {
+                        transition.AddCondition(AnimatorConditionMode.If, 0, ParameterManager.GetBroadcastKeyName(key));
+
+                        var burstTransition = idle.AddTransition(lockState);
+                        burstTransition.hasExitTime = false;
+                        burstTransition.duration = 0;
+                        AddSyncEnabledCondition(burstTransition);
+                        burstTransition.AddCondition(AnimatorConditionMode.If, 0, ParameterManager.GetBurstKeyName(key));
+                    }
                 }
                 else
                 {
@@ -435,10 +602,61 @@ namespace Shell.Protector
                 // Exit goes back to Idle, so the mux keeps cycling and picks up new saved keys.
                 if (step == steps - 1)
                 {
-                    var exit = unlockState.AddExitTransition();
-                    exit.hasExitTime = false;
-                    exit.duration = 0;
-                    AddSyncEnabledCondition(exit);
+                    if (broadcastControl)
+                    {
+                        var clearLock = layer.stateMachine.AddState(key.ObfuscateParameter("mux_cl"), new Vector3(x * 1, y * steps));
+                        var clearValues = layer.stateMachine.AddState(key.ObfuscateParameter("mux_cv"), new Vector3(x * 2, y * steps));
+
+                        var toClearLock = unlockState.AddTransition(clearLock);
+                        toClearLock.hasExitTime = false;
+                        toClearLock.duration = interval;
+                        AddSyncEnabledCondition(toClearLock);
+
+                        var toClearValues = clearLock.AddTransition(clearValues);
+                        toClearValues.hasExitTime = false;
+                        toClearValues.duration = settleTime;
+                        AddSyncEnabledCondition(toClearValues);
+
+                        var exit = clearValues.AddExitTransition();
+                        exit.hasExitTime = false;
+                        exit.duration = 0;
+                        AddSyncEnabledCondition(exit);
+
+                        var clearLockDriver = clearLock.AddStateMachineBehaviour<VRCAvatarParameterDriver>();
+                        clearLockDriver.parameters.Add(new VRC_AvatarParameterDriver.Parameter
+                        {
+                            type = VRC_AvatarParameterDriver.ChangeType.Set,
+                            name = ParameterManager.GetSyncLockName(syncSize, key),
+                            value = 1
+                        });
+
+                        var clearValuesDriver = clearValues.AddStateMachineBehaviour<VRCAvatarParameterDriver>();
+                        for (var i = 0; i < syncSize; i++)
+                        {
+                            clearValuesDriver.parameters.Add(new VRC_AvatarParameterDriver.Parameter
+                            {
+                                type = VRC_AvatarParameterDriver.ChangeType.Set,
+                                name = ParameterManager.GetSyncedKeyName(i, syncSize, key),
+                                value = 0
+                            });
+                        }
+                        for (var i = 0; i < switchCount; i++)
+                        {
+                            clearValuesDriver.parameters.Add(new VRC_AvatarParameterDriver.Parameter
+                            {
+                                type = VRC_AvatarParameterDriver.ChangeType.Set,
+                                name = ParameterManager.GetSyncSwitchName(i, syncSize, key),
+                                value = 0
+                            });
+                        }
+                    }
+                    else
+                    {
+                        var exit = unlockState.AddExitTransition();
+                        exit.hasExitTime = false;
+                        exit.duration = 0;
+                        AddSyncEnabledCondition(exit);
+                    }
                 }
 
                 var lockDriver = lockState.AddStateMachineBehaviour<VRCAvatarParameterDriver>();
@@ -451,6 +669,15 @@ namespace Shell.Protector
                     name = ParameterManager.GetSyncLockName(syncSize, key),
                     value = 1
                 });
+                if (broadcastControl && step == 0)
+                {
+                    lockDriver.parameters.Add(new VRC_AvatarParameterDriver.Parameter
+                    {
+                        type = VRC_AvatarParameterDriver.ChangeType.Set,
+                        name = ParameterManager.GetBurstKeyName(key),
+                        value = 0
+                    });
+                }
 
                 for (var i = 0; i < syncSize; i++)
                 {
@@ -458,7 +685,7 @@ namespace Shell.Protector
                     {
                         type = VRC_AvatarParameterDriver.ChangeType.Copy,
                         name = ParameterManager.GetSyncedKeyName(i, syncSize, key),
-                        source = ParameterManager.GetSavedKeyName(step * syncSize + i, key)
+                        source = ParameterManager.GetSavedKeyName(chunk * syncSize + i, key)
                     });
                 }
 
@@ -485,29 +712,91 @@ namespace Shell.Protector
             }
         }
 
-        private static void AddDemuxLayer(AnimatorController anim, int keyLength, int syncSize, UserKey key)
+        private static void AddDemuxLayer(AnimatorController anim, int keyLength, int syncSize, UserKey key, bool broadcastControl, int decoyCount, int[] stepOrder)
         {
             var stateMachine = new AnimatorStateMachine
             {
-                name = anim.MakeUniqueLayerName("ShellProtectorDemux"),
+                name = anim.MakeUniqueLayerName(GetDemuxLayerName(key)),
                 hideFlags = HideFlags.HideInHierarchy
             };
             AssetDatabase.AddObjectToAsset(stateMachine, anim);
             anim.AddLayer(new AnimatorControllerLayer { name = stateMachine.name, defaultWeight = 1.0f, stateMachine = stateMachine });
 
             var layer = anim.layers[anim.layers.Length - 1];
-            var state = layer.stateMachine.AddState("empty");
+            var state = layer.stateMachine.AddState(key.ObfuscateParameter("demux_empty"));
+
+            if (decoyCount > 0)
+            {
+                // Populate local decoy parameters with realistic [-1, 1] values so parameter dumps cannot tell them apart from real keys.
+                var decoyDriver = state.AddStateMachineBehaviour<VRCAvatarParameterDriver>();
+                for (var d = 0; d < decoyCount; ++d)
+                {
+                    decoyDriver.parameters.Add(new VRC_AvatarParameterDriver.Parameter
+                    {
+                        type = VRC_AvatarParameterDriver.ChangeType.Random,
+                        name = GetDecoyParamName(d, key),
+                        valueMin = -1f,
+                        valueMax = 1f
+                    });
+                }
+            }
+
+            if (broadcastControl)
+            {
+                // Local wearer reads saved_key* directly so their own view stays unlocked even when broadcast is off.
+                var localCopy = layer.stateMachine.AddState(key.ObfuscateParameter("demux_lc"));
+                var localWait = layer.stateMachine.AddState(key.ObfuscateParameter("demux_lw"));
+
+                var driver = localCopy.AddStateMachineBehaviour<VRCAvatarParameterDriver>();
+                for (var i = 0; i < keyLength; ++i)
+                {
+                    driver.parameters.Add(new VRC_AvatarParameterDriver.Parameter
+                    {
+                        type = VRC_AvatarParameterDriver.ChangeType.Copy,
+                        source = ParameterManager.GetSavedKeyName(i, key),
+                        name = ParameterManager.GetKeyName(i, key)
+                    });
+                }
+                for (var d = 0; d < decoyCount; ++d)
+                {
+                    driver.parameters.Add(new VRC_AvatarParameterDriver.Parameter
+                    {
+                        type = VRC_AvatarParameterDriver.ChangeType.Random,
+                        name = GetDecoyParamName(d, key),
+                        valueMin = -1f,
+                        valueMax = 1f
+                    });
+                }
+
+                var toLocal = state.AddTransition(localCopy);
+                toLocal.hasExitTime = false;
+                toLocal.duration = 0;
+                toLocal.AddCondition(AnimatorConditionMode.If, 0, ParameterManager.GetIsLocalName());
+
+                var copyToWait = localCopy.AddTransition(localWait);
+                copyToWait.hasExitTime = false;
+                copyToWait.duration = 0.25f;
+                copyToWait.AddCondition(AnimatorConditionMode.If, 0, ParameterManager.GetIsLocalName());
+
+                var waitToCopy = localWait.AddTransition(localCopy);
+                waitToCopy.hasExitTime = false;
+                waitToCopy.duration = 0.25f;
+                waitToCopy.AddCondition(AnimatorConditionMode.If, 0, ParameterManager.GetIsLocalName());
+            }
 
             var transition = layer.stateMachine.AddAnyStateTransition(state);
             transition.canTransitionToSelf = false;
             transition.exitTime = 0;
             transition.duration = 0;
             transition.hasExitTime = false;
+            if (broadcastControl)
+                transition.AddCondition(AnimatorConditionMode.IfNot, 0, ParameterManager.GetIsLocalName());
             transition.AddCondition(AnimatorConditionMode.If, 0, ParameterManager.GetSyncLockName(syncSize, key));
 
             for (var i = 0; i < keyLength / syncSize; ++i)
             {
-                var keyState = layer.stateMachine.AddState("key" + i);
+                int chunk = stepOrder[i];
+                var keyState = layer.stateMachine.AddState(key.ObfuscateParameter("demux_k_" + i));
 
                 for (var j = 0; j < syncSize; j++)
                 {
@@ -516,7 +805,7 @@ namespace Shell.Protector
                     {
                         type = VRC_AvatarParameterDriver.ChangeType.Copy,
                         source = ParameterManager.GetSyncedKeyName(j, syncSize, key),
-                        name = ParameterManager.GetKeyName(i * syncSize + j, key)
+                        name = ParameterManager.GetKeyName(chunk * syncSize + j, key)
                     });
                 }
 
@@ -525,7 +814,7 @@ namespace Shell.Protector
                 transition.exitTime = 0;
                 transition.duration = 0;
                 transition.hasExitTime = false;
-                AddTransition(transition, keyLength, syncSize, i, key);
+                AddTransition(transition, keyLength, syncSize, i, key, broadcastControl);
             }
         }
 
@@ -554,7 +843,7 @@ namespace Shell.Protector
             {
                 foreach (AnimatorControllerLayer layer in controller.layers)
                 {
-                    if (layer.name == "ShellProtectorDriver" || layer.name == "ShellProtector" || layer.stateMachine == null)
+                    if (IsKeyLayer(layer) || layer.stateMachine == null)
                         continue;
                     walk.StateMachine(layer.stateMachine);
                 }

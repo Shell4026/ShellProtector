@@ -141,7 +141,8 @@ namespace Shell.Protector.Tests.Integration
             string runtime = Path.GetDirectoryName(AssetDatabase.FindAssets("Protector").Select(AssetDatabase.GUIDToAssetPath).First(p => p.EndsWith("/Shader/Protector.cginc"))).Replace('\\', '/');
             // Poiyomi copies compile in the secrets they are given, the lilToon copy the project's.
             ShaderSecrets secrets = poiyomi ? TestKeys.Secrets : LilToonShaders.GetSecrets();
-            injector.Init(null, main, key, 0, 1, Path.GetDirectoryName(runtime).Replace('\\', '/'), cipher, secrets);
+            ShaderObfuscation obf = LilToonShaders.GetObfuscation();
+            injector.Init(null, main, key, 0, 1, Path.GetDirectoryName(runtime).Replace('\\', '/'), cipher, secrets, obf);
             var encryptedMain = TextureEncryptManager.EncryptTexture(main, key, cipher, secrets);
             encryptedMain.Texture1.Apply(false);
             objects.Add(encryptedMain.Texture1);
@@ -149,23 +150,23 @@ namespace Shell.Protector.Tests.Integration
             Assert.That(encryptedShader, Is.Not.Null);
             var target = new Material(source) { shader = encryptedShader };
             objects.Add(target);
-            target.SetTexture("_EncryptTex0", encryptedMain.Texture1);
+            target.SetTexture(obf.EncryptTexture0, encryptedMain.Texture1);
             var mip = TextureEncryptManager.GenerateRefMipmap(128, 128);
             mip.Apply(false);
             objects.Add(mip);
-            target.SetTexture("_MipTex", mip);
+            target.SetTexture(obf.MipTexture, mip);
             var (widthOffset, heightOffset) = TextureEncryptManager.CalculateOffsets(main);
-            target.SetInteger("_Woffset", widthOffset);
-            target.SetInteger("_Hoffset", heightOffset);
+            target.SetInteger(obf.WidthOffset, widthOffset);
+            target.SetInteger(obf.HeightOffset, heightOffset);
             if (encryptedMain.Texture2 != null)
             {
                 encryptedMain.Texture2.Apply(false);
                 objects.Add(encryptedMain.Texture2);
-                target.SetTexture("_EncryptTex1", encryptedMain.Texture2);
+                target.SetTexture(obf.EncryptTexture1, encryptedMain.Texture2);
             }
-            for (int i = 0; i < 16; i++) target.SetFloat("_Key" + i, key[i]);
-            target.SetInteger("_HashMagic", 42);
-            target.SetInteger("_PasswordHash", unchecked((int)KeyGenerator.SimpleHash(key, 42)));
+            for (int i = 0; i < 16; i++) target.SetFloat(obf.GetKeyProperty(i), obf.EncodeKeyValue(i, key[i]));
+            target.SetInteger(obf.HashMagic, 42);
+            target.SetInteger(obf.PasswordHash, unchecked((int)KeyGenerator.SimpleHash(key, 42, secrets)));
             injector.SetKeywords(target);
             int assetCount = AssetDatabase.FindAssets("t:Texture", new[] { root }).Length;
             if (encrypt)
@@ -222,7 +223,7 @@ namespace Shell.Protector.Tests.Integration
             Color32[] actual = SupportedShaderRenderingTests.RenderMaterial(target);
             Assert.That(ShaderUtil.ShaderHasError(encryptedShader), Is.False, encryptedShader.name);
             SupportedShaderRenderingTests.AssertRenderedRgbClose(reference, actual, map);
-            target.SetFloat("_Key0", key[0] + 1);
+            target.SetFloat(obf.GetKeyProperty(0), obf.EncodeKeyValue(0, (byte)(key[0] + 1)));
             Color32[] locked = SupportedShaderRenderingTests.RenderMaterial(target);
             if (encrypt)
                 Assert.That(locked.Average(c => (c.r + c.g + c.b) / 3.0), Is.LessThan(2), "Wrong keys must hide selected emission.");

@@ -4,11 +4,15 @@
 // Route both static and animated emission UVs through LIL_GET_EMITEX so the
 // installed lilToon retains its own emission blending, masks and AudioLink.
 #define LIL_FEATURE_ANIMATE_EMISSION_UV
+#define LIL_REQUIRE_APP_TEXCOORD7
 
 #define LIL_CUSTOM_V2F_MEMBER(id0,id1,id2,id3,id4,id5,id6,id7) \
-	int isDecrypted : TEXCOORD##id0;
+	int isDecrypted : TEXCOORD##id0; \
+	nointerpolation uint shellMeshKey : TEXCOORD##id1;
 	
 #define LIL_CUSTOM_VERT_COPY \
+	output.shellMeshKey = ShellPackMeshSecret(input.uv7); \
+	_ShellMeshSecret = output.shellMeshKey; \
 	output.isDecrypted = IsDecrypted();
 
 #define LIL_CUSTOM_PROPERTIES\
@@ -34,6 +38,7 @@
 // _ShellDecryptedState: Emission.cginc reuses the vertex stage's result instead of hashing the key again per pixel. A 0/1
 // value lets the compiler drop its fallback.
 #define OVERRIDE_MAIN\
+	_ShellMeshSecret = input.shellMeshKey;\
 	_ShellDecryptedState = input.isDecrypted != 0 ? 1 : 0;\
 	LIL_GET_MAIN_TEX\
 	UNITY_BRANCH\

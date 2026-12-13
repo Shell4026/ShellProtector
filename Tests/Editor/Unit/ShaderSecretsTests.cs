@@ -81,6 +81,70 @@ namespace Shell.Protector.Tests.Unit
             Assert.That(encrypted, Is.Not.EqualTo(standard.Encrypt(data, key)));
             Assert.That(custom.Decrypt(encrypted, key), Is.EqualTo(data));
         }
+
+        [Test]
+        public void SimpleHash_MixesSecretsAndPreservesNoneVector()
+        {
+            uint plain = KeyGenerator.SimpleHash(TestKeys.Default, 0x12345678u);
+            uint none = KeyGenerator.SimpleHash(TestKeys.Default, 0x12345678u, ShaderSecrets.None);
+            uint secret = KeyGenerator.SimpleHash(TestKeys.Default, 0x12345678u, TestKeys.Secrets);
+
+            Assert.That(none, Is.EqualTo(plain));
+            Assert.That(secret, Is.Not.EqualTo(plain));
+        }
+
+        [Test]
+        public void ShaderObfuscation_GeneratesUniqueNamesPermutationAndJsonRoundTrips()
+        {
+            ShaderObfuscation obf = ShaderObfuscation.Generate();
+
+            Assert.That(obf.IsValid, Is.True);
+            var keyNames = Enumerable.Range(0, ShaderObfuscation.KeyCount).Select(obf.GetKeyProperty).ToArray();
+            var decoyNames = Enumerable.Range(0, ShaderObfuscation.DecoyCount).Select(obf.GetDecoyKeyProperty).ToArray();
+            Assert.That(keyNames.Distinct().Count(), Is.EqualTo(ShaderObfuscation.KeyCount));
+            Assert.That(decoyNames.Distinct().Count(), Is.EqualTo(ShaderObfuscation.DecoyCount));
+            Assert.That(keyNames.Intersect(decoyNames), Is.Empty);
+            Assert.That(keyNames.Any(n => n.StartsWith("_Key")), Is.False);
+
+            ShaderObfuscation loaded = JsonUtility.FromJson<ShaderObfuscation>(JsonUtility.ToJson(obf));
+            Assert.That(loaded.Matches(obf), Is.True);
+        }
+
+        [Test]
+        public void PolymorphicSecrets_GenerateDistinctCipherAndRoundTripJson()
+        {
+            ShaderSecrets poly = ShaderSecrets.Generate();
+            Assert.That(poly.IsValid, Is.True);
+            Assert.That(poly.IsPolymorphic, Is.True);
+            Assert.That(poly.ToDefines(), Does.Contain("#define _SHELL_PROTECTOR_POLY"));
+            Assert.That(poly.ToDefines(), Does.Contain("#define _SHELL_CHACHA_COUNTER"));
+
+            ShaderSecrets loaded = JsonUtility.FromJson<ShaderSecrets>(JsonUtility.ToJson(poly));
+            Assert.That(loaded.Matches(poly), Is.True);
+
+            uint[] key = { 1, 2, 3, 4 };
+            uint[] data = Enumerable.Range(0, 32).Select(i => (uint)(i * 17 + 3)).ToArray();
+            var standard = new Chacha20();
+            var polymorphic = new Chacha20();
+            poly.ConfigureChacha(polymorphic);
+
+            uint[] encrypted = polymorphic.Encrypt(data, key);
+            Assert.That(encrypted, Is.Not.EqualTo(standard.Encrypt(data, key)));
+            Assert.That(polymorphic.Decrypt(encrypted, key), Is.EqualTo(data));
+        }
+
+        [Test]
+        public void MeshSecretBinder_RoundTripsUv7AndMixesKey()
+        {
+            uint secret = MeshSecretBinder.GenerateSecret();
+            Assert.That(secret, Is.Not.EqualTo(0u));
+            Assert.That(MeshSecretBinder.DecodeUv(MeshSecretBinder.EncodeUv(secret)), Is.EqualTo(secret));
+
+            byte[] mixed = MeshSecretBinder.MixKey(TestKeys.Default, secret);
+            Assert.That(mixed, Is.Not.EqualTo(TestKeys.Default));
+            Assert.That(MeshSecretBinder.MixKey(mixed, secret), Is.EqualTo(TestKeys.Default));
+            Assert.That(MeshSecretBinder.MixKey(TestKeys.Default, 0u), Is.EqualTo(TestKeys.Default));
+        }
     }
 }
 #endif

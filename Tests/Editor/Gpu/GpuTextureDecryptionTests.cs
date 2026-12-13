@@ -130,6 +130,128 @@ namespace Shell.Protector.Tests.Gpu
             Assert.That(shader.IndexOf(TestKeys.Secrets.ToDefines(), index + 1, StringComparison.Ordinal), Is.GreaterThan(index));
         }
 
+        [TestCase(TextureFormat.RGB24, false, false)]
+        [TestCase(TextureFormat.RGBA32, true, true)]
+        [TestCase(TextureFormat.DXT1, false, false)]
+        [TestCase(TextureFormat.DXT5, true, true)]
+        public void ChachaEncryptedTexture_WithPolymorphicSecrets_DecryptsToOriginalGpuSample(TextureFormat format, bool alpha, bool bilinear)
+        {
+            ShaderSecrets poly = ShaderSecrets.Generate();
+            string basePath = AssetDatabase.GetAssetPath(Shader.Find("Hidden/GpuDecryptTest"));
+            string baseDir = Path.GetDirectoryName(basePath).Replace('\\', '/');
+            string protectorPath = AssetDatabase.FindAssets("Protector").Select(AssetDatabase.GUIDToAssetPath)
+                .First(p => p.EndsWith("/Shader/Protector.cginc")).Replace('\\', '/');
+
+            string source = @"Shader ""Hidden/GpuDecryptPolyTest""
+{
+    Properties
+    {
+        _MainTex (""Main"", 2D) = ""white"" {}
+        _MipTex (""Mip"", 2D) = ""black"" {}
+        _EncryptTex0 (""Encrypted0"", 2D) = ""white"" {}
+        _EncryptTex1 (""Encrypted1"", 2D) = ""white"" {}
+        _Key0 (""key0"", Float) = 0
+        _Key1 (""key1"", Float) = 0
+        _Key2 (""key2"", Float) = 0
+        _Key3 (""key3"", Float) = 0
+        _Key4 (""key4"", Float) = 0
+        _Key5 (""key5"", Float) = 0
+        _Key6 (""key6"", Float) = 0
+        _Key7 (""key7"", Float) = 0
+        _Key8 (""key8"", Float) = 0
+        _Key9 (""key9"", Float) = 0
+        _Key10 (""key10"", Float) = 0
+        _Key11 (""key11"", Float) = 0
+        _Key12 (""key12"", Float) = 0
+        _Key13 (""key13"", Float) = 0
+        _Key14 (""key14"", Float) = 0
+        _Key15 (""key15"", Float) = 0
+        _Woffset (""Woffset"", Integer) = 0
+        _Hoffset (""Hoffset"", Integer) = 0
+        _HashMagic (""HashMagic"", Integer) = 0
+        _PasswordHash (""PasswordHash"", Integer) = 0
+        _Nonce0 (""Nonce0"", Integer) = 0
+        _Nonce1 (""Nonce1"", Integer) = 0
+        _Nonce2 (""Nonce2"", Integer) = 0
+    }
+    SubShader
+    {
+        Cull Off ZWrite Off ZTest Always
+        Pass
+        {
+            CGPROGRAM
+            #pragma target 5.0
+            #pragma vertex vert_img
+            #pragma fragment frag
+            #pragma shader_feature_local _SHELL_PROTECTOR_CHACHA
+            #pragma shader_feature_local _SHELL_PROTECTOR_FORMAT0
+            #pragma shader_feature_local _SHELL_PROTECTOR_FORMAT1
+            #include ""UnityCG.cginc""
+            Texture2D _EncryptTex0;
+            Texture2D _EncryptTex1;
+            Texture2D _MipTex;
+            SamplerState point_repeat_sampler;
+            half4 _EncryptTex0_TexelSize;
+            int _PasswordHash;
+" + poly.ToDefines() + "#include \"" + protectorPath + @"""
+            half4 frag(v2f_img i) : SV_Target
+            {
+                return " + (bilinear ? "DecryptTextureBilinear" : "DecryptTextureBox") + @"(_EncryptTex0, _EncryptTex1, point_repeat_sampler, _EncryptTex0_TexelSize, _MipTex, point_repeat_sampler, i.uv);
+            }
+            ENDCG
+        }
+    }
+}";
+            string tempPath = baseDir + "/__PolyGpuTest.shader";
+            Material polyMat = null;
+            bool previousAsync = ShaderUtil.allowAsyncCompilation;
+            try
+            {
+                ShaderUtil.allowAsyncCompilation = false;
+                File.WriteAllText(tempPath, source);
+                AssetDatabase.ImportAsset(tempPath, ImportAssetOptions.ForceUpdate);
+                Shader polyShader = AssetDatabase.LoadAssetAtPath<Shader>(tempPath);
+                Assert.That(polyShader, Is.Not.Null);
+                Assert.That(polyShader.isSupported, Is.True);
+
+                Chacha20 chacha = CreateChacha();
+                Texture2D original = TestAssetScope.CreatePatternTexture(32, 32, format, alpha);
+                original.filterMode = FilterMode.Point;
+                original.wrapMode = TextureWrapMode.Repeat;
+                EncryptResult encrypted = TextureEncryptManager.EncryptTexture(original, KeyBytes, chacha, poly);
+                FinalizeTexture(encrypted.Texture1);
+                FinalizeTexture(encrypted.Texture2);
+
+                polyMat = new Material(polyShader);
+                mipTexture.SetPixel(0, 0, new Color32(0, 0, 0, 255));
+                mipTexture.Apply(false, false);
+                polyMat.mainTexture = original;
+                polyMat.SetTexture("_EncryptTex0", encrypted.Texture1);
+                polyMat.SetTexture("_EncryptTex1", encrypted.Texture2 != null ? encrypted.Texture2 : Texture2D.blackTexture);
+                polyMat.SetTexture("_MipTex", mipTexture);
+                for (int i = 0; i < KeyBytes.Length; i++)
+                    polyMat.SetFloat("_Key" + i, KeyBytes[i]);
+                var offsets = TextureEncryptManager.CalculateOffsets(original);
+                polyMat.SetInteger("_Woffset", offsets.Item1);
+                polyMat.SetInteger("_Hoffset", offsets.Item2);
+                TextureEncryptManager.SetFormatKeywords(polyMat);
+                polyMat.EnableKeyword(chacha.Keyword);
+                ConfigureChacha(polyMat, chacha);
+
+                ConfigureReferenceMaterial(original, 0);
+                Color32[] reference = Render(referenceMaterial, original, 0, 32, 32);
+                Color32[] decrypted = Render(polyMat, Texture2D.blackTexture, 0, 32, 32);
+                AssertPixelsEqual(reference, decrypted, format, chacha.Keyword + "+Poly", bilinear);
+            }
+            finally
+            {
+                ShaderUtil.allowAsyncCompilation = previousAsync;
+                if (polyMat != null)
+                    UnityEngine.Object.DestroyImmediate(polyMat);
+                AssetDatabase.DeleteAsset(tempPath);
+            }
+        }
+
         private static Chacha20 CreateChacha()
         {
             Chacha20 chacha = new Chacha20();

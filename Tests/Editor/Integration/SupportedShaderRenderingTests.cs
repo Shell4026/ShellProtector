@@ -52,11 +52,13 @@ namespace Shell.Protector.Tests.Integration
             sceneObjects.Add(encryptedAvatar);
 
             Material encryptedMaterial = GetBodyMaterial(encryptedAvatar);
+            Mesh encryptedMesh = GetBodyMesh(encryptedAvatar);
             AssertEncryptedMaterial(encryptedMaterial);
+            Assert.That(MeshSecretBinder.ReadFromMesh(encryptedMesh), Is.Not.EqualTo(0u), "Encrypted mesh must carry a UV7 mesh secret.");
             Assert.That(AssetDatabase.GetAssetPath(encryptedMaterial.shader).Replace('\\', '/'), Does.StartWith(LilToonShaders.Folder + "/"));
 
             ApplyUserKey(encryptedMaterial, fixture.Protector);
-            Color32[] actual = RenderMaterial(encryptedMaterial);
+            Color32[] actual = RenderMaterial(encryptedMaterial, encryptedMesh);
             AssertRenderedRgbClose(reference, actual, "lilToon");
         }
 
@@ -71,10 +73,11 @@ namespace Shell.Protector.Tests.Integration
             sceneObjects.Add(encryptedAvatar);
 
             Material encryptedMaterial = GetBodyMaterial(encryptedAvatar);
+            Mesh encryptedMesh = GetBodyMesh(encryptedAvatar);
             AssertEncryptedMaterial(encryptedMaterial);
             Assert.That(AssetDatabase.GetAssetPath(encryptedMaterial.shader).Replace('\\', '/'), Does.StartWith(LilToonShaders.Folder + "/"));
 
-            AssertTamperedKeyRendersCorruptedOutput(encryptedMaterial, reference, "lilToon");
+            AssertTamperedKeyRendersCorruptedOutput(encryptedMaterial, encryptedMesh, reference, "lilToon", LilToonShaders.GetSecrets());
         }
 
         [TestCase(".poiyomi/Poiyomi Toon", -1)]
@@ -106,6 +109,7 @@ namespace Shell.Protector.Tests.Integration
             sceneObjects.Add(encryptedAvatar);
 
             Material encryptedMaterial = GetBodyMaterial(encryptedAvatar);
+            Mesh encryptedMesh = GetBodyMesh(encryptedAvatar);
             AssertEncryptedMaterial(encryptedMaterial);
             AssertPoiyomiShaderWasInjected(encryptedMaterial.shader);
             AssertMaterialWasObfuscated(encryptedMaterial, lightingMode >= 0);
@@ -113,7 +117,7 @@ namespace Shell.Protector.Tests.Integration
             // The material obfuscation (on by default) reset the values the locked shader baked in, so this also checks
             // that the shader reads none of them.
             ApplyUserKey(encryptedMaterial, fixture.Protector);
-            Color32[] actual = RenderMaterial(encryptedMaterial);
+            Color32[] actual = RenderMaterial(encryptedMaterial, encryptedMesh);
             AssertRenderedRgbClose(reference, actual, "Poiyomi");
         }
 
@@ -173,10 +177,37 @@ namespace Shell.Protector.Tests.Integration
             sceneObjects.Add(encryptedAvatar);
 
             Material encryptedMaterial = GetBodyMaterial(encryptedAvatar);
+            Mesh encryptedMesh = GetBodyMesh(encryptedAvatar);
             AssertEncryptedMaterial(encryptedMaterial);
             AssertPoiyomiShaderWasInjected(encryptedMaterial.shader);
 
-            AssertTamperedKeyRendersCorruptedOutput(encryptedMaterial, reference, "Poiyomi");
+            EncryptedHistory history = AssetDatabase.LoadAssetAtPath<EncryptedHistory>(OutputPaths.HistoryPath(TestAssetScope.GeneratedRoot));
+            ShaderSecrets secrets = history.GetTextureSecrets((Texture2D)fixture.Material.mainTexture);
+            AssertTamperedKeyRendersCorruptedOutput(encryptedMaterial, encryptedMesh, reference, "Poiyomi", secrets);
+        }
+
+        [TestCase("lilToon")]
+        [TestCase(".poiyomi/Poiyomi Toon")]
+        public void EncryptedMaterial_WithoutMeshUv7Secret_FailsToDecryptOnPlainQuad(string shaderName)
+        {
+            Shader shader = FindSupportedShader(shaderName);
+            Fixture fixture = CreateFixture("MeshSecretCheck", shader);
+            // Force a solid black fallback so failed UV7 verification is unmistakably distinct from the pattern texture.
+            SetSerializedField(fixture.Protector, "fallback", (int)ShellProtectorFallback.Black);
+            Color32[] reference = RenderMaterial(fixture.Material);
+
+            GameObject encryptedAvatar = fixture.Protector.Encrypt(false);
+            sceneObjects.Add(encryptedAvatar);
+
+            Material encryptedMaterial = GetBodyMaterial(encryptedAvatar);
+            Mesh encryptedMesh = GetBodyMesh(encryptedAvatar);
+            ApplyUserKey(encryptedMaterial, fixture.Protector);
+
+            Color32[] withMesh = RenderMaterial(encryptedMaterial, encryptedMesh);
+            Color32[] onPlainQuad = RenderMaterial(encryptedMaterial, null);
+
+            AssertRenderedRgbClose(reference, withMesh, shaderName + " with avatar UV7 mesh");
+            AssertRenderedRgbDifferent(reference, onPlainQuad, shaderName + " on plain quad without UV7 secret");
         }
 
         [TestCase("lilToon", ShellProtectorTextureFilter.Point)]
@@ -201,11 +232,13 @@ namespace Shell.Protector.Tests.Integration
             Assert.That(encryptedMaterial.IsKeywordEnabled(ShaderProperties.Format1Keyword), Is.True, "BC7 enables both format keywords.");
             Assert.That(encryptedMaterial.IsKeywordEnabled(ShaderProperties.PointKeyword), Is.EqualTo(filter == ShellProtectorTextureFilter.Point));
             Assert.That(encryptedMaterial.GetVector(ShaderProperties.SourceTexelSize).z, Is.EqualTo(TextureSize), "The BC7 layout must be stored in the material.");
-            var atlas = (Texture2D)encryptedMaterial.GetTexture(ShaderProperties.EncryptTexture0);
+            ShaderObfuscation obf = LilToonShaders.GetObfuscation();
+            var atlas = (Texture2D)encryptedMaterial.GetTexture(obf.EncryptTexture0);
             Assert.That(atlas.GetRawTextureData().Length, Is.LessThan(TextureSize * TextureSize * 4), "The atlas must stay smaller than RGBA32.");
 
+            Mesh encryptedMesh = GetBodyMesh(encryptedAvatar);
             ApplyUserKey(encryptedMaterial, fixture.Protector);
-            Color32[] actual = RenderMaterial(encryptedMaterial);
+            Color32[] actual = RenderMaterial(encryptedMaterial, encryptedMesh);
             AssertRenderedRgbClose(reference, actual, "BC7 " + shaderName + " " + filter);
         }
 
@@ -278,7 +311,7 @@ namespace Shell.Protector.Tests.Integration
             };
         }
 
-        private static Shader FindSupportedShader(string shaderName)
+        internal static Shader FindSupportedShader(string shaderName)
         {
             Shader shader = Shader.Find(shaderName);
             if (shader == null)
@@ -288,7 +321,7 @@ namespace Shell.Protector.Tests.Integration
             return shader;
         }
 
-        private static Texture2D CreateSrgbPatternTexture(int width, int height, bool alpha)
+        internal static Texture2D CreateSrgbPatternTexture(int width, int height, bool alpha)
         {
             Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, true, false);
             Color32[] pixels = new Color32[width * height];
@@ -311,7 +344,7 @@ namespace Shell.Protector.Tests.Integration
             return texture;
         }
 
-        private static AnimatorController CreateFxController(string name)
+        internal static AnimatorController CreateFxController(string name)
         {
             string dir = TestAssetScope.GeneratedRoot + "/" + name;
             TestAssetScope.EnsureFolder(dir);
@@ -321,7 +354,7 @@ namespace Shell.Protector.Tests.Integration
             return AssetDatabase.LoadAssetAtPath<AnimatorController>(dir + "/fx.controller");
         }
 
-        private static ScriptableObject CreateExpressionParameters(string name)
+        internal static ScriptableObject CreateExpressionParameters(string name)
         {
             ScriptableObject parameters = VrcExpressionParametersTestUtil.Create(
                 name + "Params",
@@ -348,31 +381,45 @@ namespace Shell.Protector.Tests.Integration
             return renderer.sharedMaterial;
         }
 
+        private static Mesh GetBodyMesh(GameObject avatar)
+        {
+            Transform body = avatar.transform.Find("Body");
+            Assert.That(body, Is.Not.Null);
+            SkinnedMeshRenderer renderer = body.GetComponent<SkinnedMeshRenderer>();
+            Assert.That(renderer, Is.Not.Null);
+            Assert.That(renderer.sharedMesh, Is.Not.Null);
+            return renderer.sharedMesh;
+        }
+
         private static void AssertEncryptedMaterial(Material material)
         {
+            ShaderObfuscation obf = LilToonShaders.GetObfuscation();
             Assert.That(material, Is.Not.Null);
             Assert.That(material.shader, Is.Not.Null);
             Assert.That(material.shader.isSupported, Is.True, "Encrypted shader should be supported: " + material.shader.name);
-            Assert.That(material.GetTexture(ShaderProperties.EncryptTexture0), Is.Not.Null);
-            Assert.That(material.GetTexture(ShaderProperties.MipTexture), Is.Not.Null);
+            Assert.That(material.GetTexture(obf.EncryptTexture0), Is.Not.Null);
+            Assert.That(material.GetTexture(obf.MipTexture), Is.Not.Null);
+            Assert.That(material.HasProperty(ShaderProperties.KeyPrefix + "0"), Is.False);
             Assert.That(material.IsKeywordEnabled(ShaderProperties.ChachaKeyword), Is.True, "Encrypted material should enable Chacha keyword.");
             Assert.That(material.IsKeywordEnabled(ShaderProperties.Format1Keyword), Is.True, "Encrypted material should enable RGBA format keyword.");
             Assert.That(material.IsKeywordEnabled(ShaderProperties.Format0Keyword), Is.False, "Encrypted material should not enable RGB format keyword.");
         }
 
-        private static void AssertPoiyomiShaderWasInjected(Shader shader)
+        internal static void AssertPoiyomiShaderWasInjected(Shader shader)
         {
+            ShaderObfuscation obf = LilToonShaders.GetObfuscation();
             string path = AssetDatabase.GetAssetPath(shader).Replace('\\', '/');
             Assert.That(path, Does.StartWith(TestAssetScope.GeneratedRoot));
             string shaderData = File.ReadAllText(path);
             Assert.That(shaderData, Does.Contain("//ShellProtect"));
             Assert.That(shaderData, Does.Contain("Protector.cginc"));
             Assert.That(shaderData, Does.Contain("#define _SHELL_PROTECTOR_SECRETS"));
-            Assert.That(shaderData, Does.Contain(ShaderProperties.EncryptTexture0));
-            Assert.That(shaderData, Does.Contain(ShaderProperties.MipTexture));
+            Assert.That(shaderData, Does.Contain("#define _SHELL_PROTECTOR_OBFUSCATION"));
+            Assert.That(shaderData, Does.Contain(obf.EncryptTexture0));
+            Assert.That(shaderData, Does.Contain(obf.MipTexture));
         }
 
-        private static void AssertTamperedKeyRendersCorruptedOutput(Material encryptedMaterial, Color32[] reference, string label)
+        private static void AssertTamperedKeyRendersCorruptedOutput(Material encryptedMaterial, Mesh encryptedMesh, Color32[] reference, string label, ShaderSecrets secrets)
         {
             Material fallbackProbe = null;
             Material tamperedProbe = null;
@@ -380,10 +427,10 @@ namespace Shell.Protector.Tests.Integration
             try
             {
                 fallbackProbe = CreateFallbackProbe(encryptedMaterial);
-                tamperedProbe = CreateTamperedKeyProbe(encryptedMaterial);
+                tamperedProbe = CreateTamperedKeyProbe(encryptedMaterial, MeshSecretBinder.ReadFromMesh(encryptedMesh), secrets);
 
-                Color32[] fallback = RenderMaterial(fallbackProbe);
-                Color32[] tampered = RenderMaterial(tamperedProbe);
+                Color32[] fallback = RenderMaterial(fallbackProbe, encryptedMesh);
+                Color32[] tampered = RenderMaterial(tamperedProbe, encryptedMesh);
 
                 AssertRenderedRgbDifferent(reference, tampered, label + " tampered output should differ from the original");
                 AssertRenderedRgbDifferent(fallback, tampered, label + " tampered output should differ from fallback");
@@ -399,53 +446,58 @@ namespace Shell.Protector.Tests.Integration
 
         private static Material CreateFallbackProbe(Material encryptedMaterial)
         {
+            ShaderObfuscation obf = LilToonShaders.GetObfuscation();
             Material fallbackProbe = new Material(encryptedMaterial);
             fallbackProbe.name = encryptedMaterial.name + "FallbackProbe";
-            fallbackProbe.SetInteger(ShaderProperties.PasswordHash, fallbackProbe.GetInteger(ShaderProperties.PasswordHash) ^ 0x5A5A5A5A);
+            fallbackProbe.SetInteger(obf.PasswordHash, fallbackProbe.GetInteger(obf.PasswordHash) ^ 0x5A5A5A5A);
             return fallbackProbe;
         }
 
-        private static Material CreateTamperedKeyProbe(Material encryptedMaterial)
+        private static Material CreateTamperedKeyProbe(Material encryptedMaterial, uint meshSecret, ShaderSecrets secrets)
         {
             Material tamperedProbe = new Material(encryptedMaterial);
             tamperedProbe.name = encryptedMaterial.name + "TamperedKeyProbe";
 
             byte[] key = ReadKeyBytes(tamperedProbe);
             key[0] = (byte)(key[0] ^ 0x5A);
-            ApplyKeyBytes(tamperedProbe, key);
+            ApplyKeyBytes(tamperedProbe, key, meshSecret, secrets);
             return tamperedProbe;
         }
 
         // The encrypted material stores only the fixed key bytes. In game the OSC program sets the user key bytes
         // through the animator, and in the editor ShellProtectorTester does, so the test does the same.
-        private static void ApplyUserKey(Material material, ShellProtector protector)
+        internal static void ApplyUserKey(Material material, ShellProtector protector)
         {
+            ShaderObfuscation obf = LilToonShaders.GetObfuscation();
             byte[] key = protector.GetKeyBytes();
             for (int i = 16 - ShellProtector.KeySize; i < 16; i++)
-                material.SetFloat(ShaderProperties.KeyPrefix + i, key[i]);
+                material.SetFloat(obf.GetKeyProperty(i), obf.EncodeKeyValue(i, key[i]));
         }
 
         private static byte[] ReadKeyBytes(Material material)
         {
+            ShaderObfuscation obf = LilToonShaders.GetObfuscation();
             byte[] key = new byte[16];
             for (int i = 0; i < key.Length; i++)
-                key[i] = (byte)Mathf.RoundToInt(material.GetFloat(ShaderProperties.KeyPrefix + i));
+                key[i] = obf.DecodeKeyValue(i, material.GetFloat(obf.GetKeyProperty(i)));
             return key;
         }
 
-        private static void ApplyKeyBytes(Material material, byte[] key)
+        private static void ApplyKeyBytes(Material material, byte[] key, uint meshSecret, ShaderSecrets secrets)
         {
+            ShaderObfuscation obf = LilToonShaders.GetObfuscation();
             for (int i = 0; i < key.Length; i++)
-                material.SetFloat(ShaderProperties.KeyPrefix + i, key[i]);
+                material.SetFloat(obf.GetKeyProperty(i), obf.EncodeKeyValue(i, key[i]));
 
-            uint hashMagic = unchecked((uint)material.GetInteger(ShaderProperties.HashMagic));
-            uint passwordHash = KeyGenerator.SimpleHash(key, hashMagic);
-            material.SetInteger(ShaderProperties.PasswordHash, unchecked((int)passwordHash));
+            uint hashMagic = unchecked((uint)material.GetInteger(obf.HashMagic));
+            uint passwordHash = KeyGenerator.SimpleHash(MeshSecretBinder.MixKey(key, meshSecret), hashMagic, secrets);
+            material.SetInteger(obf.PasswordHash, unchecked((int)passwordHash));
         }
 
-        internal static Color32[] RenderMaterial(Material material)
+        internal static Color32[] RenderMaterial(Material material, Mesh secretMesh = null)
         {
             GameObject subject = null;
+            Mesh quadCopy = null;
             GameObject cameraObject = null;
             GameObject lightObject = null;
             Camera camera = null;
@@ -466,6 +518,14 @@ namespace Shell.Protector.Tests.Integration
                 subject.transform.position = Vector3.zero;
                 subject.transform.localScale = new Vector3(1.1f, 1.1f, 1f);
                 Object.DestroyImmediate(subject.GetComponent<Collider>());
+                if (secretMesh != null)
+                {
+                    uint meshSecret = MeshSecretBinder.ReadFromMesh(secretMesh);
+                    MeshFilter filter = subject.GetComponent<MeshFilter>();
+                    quadCopy = Object.Instantiate(filter.sharedMesh);
+                    MeshSecretBinder.ApplyToMesh(quadCopy, meshSecret);
+                    filter.sharedMesh = quadCopy;
+                }
                 MeshRenderer renderer = subject.GetComponent<MeshRenderer>();
                 renderer.sharedMaterial = material;
 
@@ -521,6 +581,8 @@ namespace Shell.Protector.Tests.Integration
                     Object.DestroyImmediate(readback);
                 if (subject != null)
                     Object.DestroyImmediate(subject);
+                if (quadCopy != null)
+                    Object.DestroyImmediate(quadCopy);
                 if (cameraObject != null)
                     Object.DestroyImmediate(cameraObject);
                 if (lightObject != null)

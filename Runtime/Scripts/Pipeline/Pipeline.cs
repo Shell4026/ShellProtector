@@ -118,6 +118,7 @@ namespace Shell.Protector
 
             // The fixed key bytes are stored in the encrypted materials, so nobody has to remember them and each build picks new ones.
             Result.keyBytes = KeyGenerator.MakeKeyBytes(KeyGenerator.GenerateRandomString(16 - settings.KeySize), settings.UserKey.GetKeyBytes());
+            Result.meshSecret = settings.BindMeshSecret ? MeshSecretBinder.GenerateSecret() : 0u;
             Debug.Log("Key bytes: " + string.Join(", ", Result.keyBytes));
 
             paths = new OutputPaths(settings.AssetDir, source);
@@ -199,6 +200,8 @@ namespace Shell.Protector
         {
             var descriptor = Avatar.GetComponent<VRCAvatarDescriptor>();
             descriptor.expressionParameters = ParameterManager.AddKeyParameter(descriptor.expressionParameters, settings.KeySize, settings.SyncSize, settings.UserKey);
+            if (settings.EnableBroadcastControl)
+                ParameterManager.AddBroadcastControlParameters(descriptor.expressionParameters, settings.SyncSize, settings.UserKey, settings.BroadcastDefaultOn);
             writer.CreateAssetInFolder(descriptor.expressionParameters, paths.Folders.AvatarGuid, paths.ParametersName(descriptor.expressionParameters.name));
         }
 

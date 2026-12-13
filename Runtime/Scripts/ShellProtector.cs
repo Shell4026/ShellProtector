@@ -63,6 +63,9 @@ namespace Shell.Protector
         public int LanguageIndex { get => languageIndex; set => languageIndex = value; }
         public string Language { get => language; set => language = value; }
         public VRCAvatarDescriptor Descriptor { get => descriptor; set => descriptor = value; }
+        public int SyncSize { get => syncSize; set => syncSize = value; }
+        public bool EnableBroadcastControl { get => enableBroadcastControl; set => enableBroadcastControl = value; }
+        public bool BroadcastDefaultOn { get => broadcastDefaultOn; set => broadcastDefaultOn = value; }
 
         [Serializable]
         public class MatOption
@@ -102,6 +105,9 @@ namespace Shell.Protector
         [SerializeField] int algorithm = 1;
         [FormerlySerializedAs("_syncSize")]
         [SerializeField] int syncSize = 1;
+        // Privacy lock and one-shot burst menu for sync speed 2 or 4.
+        [SerializeField] bool enableBroadcastControl = false;
+        [SerializeField] bool broadcastDefaultOn = false;
         [FormerlySerializedAs("_deleteFolders")]
         [SerializeField] bool deleteFolders = true;
         [FormerlySerializedAs("bUseSmallMipTexture")]
@@ -117,6 +123,8 @@ namespace Shell.Protector
 
         // Resets the values that a locked Poiyomi shader doesn't read on the encrypted materials (MaterialObfuscator).
         [SerializeField] bool obfuscateMaterials = true;
+        // Binds texture decryption to a per-build 32-bit secret stored in mesh UV7 (MeshSecretBinder).
+        [SerializeField] bool bindMeshSecret = true;
 
         public static readonly string[] FilterStrings = new string[2] { "Point", "Bilinear" };
         public static readonly string[] FallbackStrings = new string[8] { "white", "black", "4x4", "8x8", "16x16", "32x32", "64x64", "128x128" };
@@ -240,13 +248,18 @@ namespace Shell.Protector
         // The NDMF pass: encrypts the avatar in place like Encrypt(isModular: true), but leaves the blendshapes and the
         // material swaps that later tools add for a later pass. Returns what that pass runs, or null when the build stopped.
         // originalOf leads a copy that an earlier tool made of a material back to that material (MaterialCopies).
-        public DeferredPass EncryptWithoutObfuscation(Func<Material, Material> originalOf = null)
+        public DeferredPass EncryptWithoutObfuscation(Func<Material, Material> originalOf = null, bool menuInstalled = false)
         {
-            BuildResult result = Build(useSmallMipTexture, true, true, originalOf, out BuildSettings settings);
+            BuildResult result = Build(useSmallMipTexture, true, true, originalOf, menuInstalled, out BuildSettings settings);
             return result?.avatar != null ? new DeferredPass(settings, result) : null;
         }
 
         BuildResult Build(bool useSmallMip, bool isModular, bool deferObfuscation, Func<Material, Material> originalOf, out BuildSettings settings)
+        {
+            return Build(useSmallMip, isModular, deferObfuscation, originalOf, false, out settings);
+        }
+
+        BuildResult Build(bool useSmallMip, bool isModular, bool deferObfuscation, Func<Material, Material> originalOf, bool menuInstalled, out BuildSettings settings)
         {
             settings = null;
             if (descriptor == null)
@@ -262,7 +275,7 @@ namespace Shell.Protector
             if (originalOf != null)
                 MaterialCopies.Apply(descriptor.gameObject, originalOf, settings);
             settings.UseSmallMipTexture = useSmallMip;
-            return new Pipeline(new BuildRequest(descriptor.gameObject, !isModular, this, deferObfuscation), settings).Run();
+            return new Pipeline(new BuildRequest(descriptor.gameObject, !isModular, this, deferObfuscation, menuInstalled), settings).Run();
         }
 
         public BuildSettings CreateSettings()
@@ -281,11 +294,14 @@ namespace Shell.Protector
                 Algorithm = algorithm,
                 KeySize = KeySize,
                 SyncSize = syncSize,
+                EnableBroadcastControl = enableBroadcastControl && !ParameterManager.IsOscMultiplexed(syncSize),
+                BroadcastDefaultOn = broadcastDefaultOn,
                 DeleteFolders = deleteFolders,
                 UseSmallMipTexture = useSmallMipTexture,
                 PreserveMMD = preserveMmd,
                 TurnOnAllSafetyFallback = turnOnAllSafetyFallback,
                 ObfuscateMaterials = obfuscateMaterials,
+                BindMeshSecret = bindMeshSecret,
                 Materials = GetMaterials(),
                 MaterialOptions = new Dictionary<Material, MatOption>(materialOptions),
                 ObfuscationRenderers = new List<SkinnedMeshRenderer>(obfuscationRenderers)

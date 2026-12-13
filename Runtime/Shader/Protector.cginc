@@ -8,16 +8,16 @@
 #pragma shader_feature_local _SHELL_PROTECTOR_POINT
 
 // Unity also compiles a no-keyword variant while importing shaders.
-#if !_SHELL_PROTECTOR_XXTEA && !_SHELL_PROTECTOR_CHACHA
+#if !defined(_SHELL_PROTECTOR_XXTEA) && !defined(_SHELL_PROTECTOR_CHACHA)
     #define _SHELL_PROTECTOR_CHACHA
 #endif
 
 // Format keywords
-#if !_SHELL_PROTECTOR_FORMAT0 && !_SHELL_PROTECTOR_FORMAT1
+#if !defined(_SHELL_PROTECTOR_FORMAT0) && !defined(_SHELL_PROTECTOR_FORMAT1)
     #define _SHELL_PROTECTOR_DXT
-#elif !_SHELL_PROTECTOR_FORMAT0 && _SHELL_PROTECTOR_FORMAT1
+#elif !defined(_SHELL_PROTECTOR_FORMAT0) && defined(_SHELL_PROTECTOR_FORMAT1)
     #define _SHELL_PROTECTOR_RGBA
-#elif _SHELL_PROTECTOR_FORMAT0 && !_SHELL_PROTECTOR_FORMAT1
+#elif defined(_SHELL_PROTECTOR_FORMAT0) && !defined(_SHELL_PROTECTOR_FORMAT1)
     #define _SHELL_PROTECTOR_RGB
 #else
     #define _SHELL_PROTECTOR_BC7
@@ -39,6 +39,7 @@ float _Key0, _Key1, _Key2, _Key3, _Key4, _Key5, _Key6, _Key7, _Key8, _Key9, _Key
 uint _Woffset;
 uint _Hoffset;
 uint _HashMagic;
+float _ShellMeshBind;
 
 // Per-shader secrets (ShaderSecrets.ToDefines): a mask XORed into the key words and the ChaCha constants. Generated
 // shaders define them before including this file, so they are compiled in rather than stored in the material.
@@ -53,7 +54,42 @@ uint _HashMagic;
     #define _SHELL_PROTECTOR_CHACHA_C3 0x6b206574u
 #endif
 
+#ifndef _SHELL_PROTECTOR_OBFUSCATION
+    #define _SHELL_DECODE_KEY0(v) ((uint)round(v))
+    #define _SHELL_DECODE_KEY1(v) ((uint)round(v))
+    #define _SHELL_DECODE_KEY2(v) ((uint)round(v))
+    #define _SHELL_DECODE_KEY3(v) ((uint)round(v))
+    #define _SHELL_DECODE_KEY4(v) ((uint)round(v))
+    #define _SHELL_DECODE_KEY5(v) ((uint)round(v))
+    #define _SHELL_DECODE_KEY6(v) ((uint)round(v))
+    #define _SHELL_DECODE_KEY7(v) ((uint)round(v))
+    #define _SHELL_DECODE_KEY8(v) ((uint)round(v))
+    #define _SHELL_DECODE_KEY9(v) ((uint)round(v))
+    #define _SHELL_DECODE_KEY10(v) ((uint)round(v))
+    #define _SHELL_DECODE_KEY11(v) ((uint)round(v))
+    #define _SHELL_DECODE_KEY12(v) ((uint)round(v))
+    #define _SHELL_DECODE_KEY13(v) ((uint)round(v))
+    #define _SHELL_DECODE_KEY14(v) ((uint)round(v))
+    #define _SHELL_DECODE_KEY15(v) ((uint)round(v))
+#endif
+
 #include "Utility.cginc"
+
+// Per-build 32-bit secret read from mesh UV7 in the vertex shader and carried flat to the fragment shader.
+static uint _ShellMeshSecret = 0u;
+
+// Unity falls back to UV0 when a mesh has no TEXCOORD7 stream, so only unpack UV7 when the material uses a mesh secret.
+inline uint ShellPackMeshSecret(float2 uv7)
+{
+    return _ShellMeshBind > 0.5 ? (((uint)round(uv7.x) & 0xFFFFu) | (((uint)round(uv7.y) & 0xFFFFu) << 16)) : 0u;
+}
+
+// Must match MeshSecretBinder.ExpandWords(). Returns zero when no UV7 secret is bound.
+inline uint4 ShellMeshKeyWords()
+{
+    uint s = _ShellMeshSecret;
+    return uint4(s, (s << 7) | (s >> 25), (s << 13) | (s >> 19), (s << 21) | (s >> 11));
+}
 
 // Ciphers
 #ifdef _SHELL_PROTECTOR_XXTEA
@@ -88,12 +124,13 @@ void DecryptData(inout uint data[_SHELL_PROTECTOR_DATA_LENGTH], Texture2D tex0, 
 	const int idx = GetIndex(uv, m);
 #endif
 	// Mip level in the top 8 bits (indices stay below 2^24) so mip levels never share a keystream.
+	const uint4 meshKey = ShellMeshKeyWords();
 	const uint key[4] = 
 	{
-		_SHELL_PROTECTOR_KEY_MASK0 ^ ((uint)round(_Key0) | ((uint)round(_Key1) << 8) | ((uint)round(_Key2) << 16) | ((uint)round(_Key3) << 24)),
-		_SHELL_PROTECTOR_KEY_MASK1 ^ ((uint)round(_Key4) | ((uint)round(_Key5) << 8) | ((uint)round(_Key6) << 16) | ((uint)round(_Key7) << 24)),
-		_SHELL_PROTECTOR_KEY_MASK2 ^ ((uint)round(_Key8) | ((uint)round(_Key9) << 8) | ((uint)round(_Key10) << 16) | ((uint)round(_Key11) << 24)),
-		_SHELL_PROTECTOR_KEY_MASK3 ^ ((uint)round(_Key12) | ((uint)round(_Key13) << 8) | ((uint)round(_Key14) << 16) | ((uint)round(_Key15) << 24)) ^ (uint)((idx >> _SHELL_PROTECTOR_INDEX_ALIGNMENT) << _SHELL_PROTECTOR_INDEX_ALIGNMENT) ^ ((uint)m << 24)
+		_SHELL_PROTECTOR_KEY_MASK0 ^ meshKey.x ^ (_SHELL_DECODE_KEY0(_Key0) | (_SHELL_DECODE_KEY1(_Key1) << 8) | (_SHELL_DECODE_KEY2(_Key2) << 16) | (_SHELL_DECODE_KEY3(_Key3) << 24)),
+		_SHELL_PROTECTOR_KEY_MASK1 ^ meshKey.y ^ (_SHELL_DECODE_KEY4(_Key4) | (_SHELL_DECODE_KEY5(_Key5) << 8) | (_SHELL_DECODE_KEY6(_Key6) << 16) | (_SHELL_DECODE_KEY7(_Key7) << 24)),
+		_SHELL_PROTECTOR_KEY_MASK2 ^ meshKey.z ^ (_SHELL_DECODE_KEY8(_Key8) | (_SHELL_DECODE_KEY9(_Key9) << 8) | (_SHELL_DECODE_KEY10(_Key10) << 16) | (_SHELL_DECODE_KEY11(_Key11) << 24)),
+		_SHELL_PROTECTOR_KEY_MASK3 ^ meshKey.w ^ (_SHELL_DECODE_KEY12(_Key12) | (_SHELL_DECODE_KEY13(_Key13) << 8) | (_SHELL_DECODE_KEY14(_Key14) << 16) | (_SHELL_DECODE_KEY15(_Key15) << 24)) ^ (uint)((idx >> _SHELL_PROTECTOR_INDEX_ALIGNMENT) << _SHELL_PROTECTOR_INDEX_ALIGNMENT) ^ ((uint)m << 24)
 	};
 #ifdef _SHELL_PROTECTOR_DXT
     GetData(tex1, tex0Sampler, data, uv, m);
@@ -298,13 +335,20 @@ float4 DecryptTextureBilinear(Texture2D tex0, Texture2D tex1, SamplerState texSa
 
 inline uint SimpleHash(int data[16])
 {
-    uint hash = 0x811C9DC5u;
+    const uint secretMix = (_SHELL_PROTECTOR_CHACHA_C0 ^ 0x61707865u)
+                         ^ (_SHELL_PROTECTOR_CHACHA_C1 ^ 0x3320646eu)
+                         ^ (_SHELL_PROTECTOR_CHACHA_C2 ^ 0x79622d32u)
+                         ^ (_SHELL_PROTECTOR_CHACHA_C3 ^ 0x6b206574u);
+    const uint4 meshKey = ShellMeshKeyWords();
+    const uint mask[4] = { _SHELL_PROTECTOR_KEY_MASK0 ^ meshKey.x, _SHELL_PROTECTOR_KEY_MASK1 ^ meshKey.y, _SHELL_PROTECTOR_KEY_MASK2 ^ meshKey.z, _SHELL_PROTECTOR_KEY_MASK3 ^ meshKey.w };
+    uint hash = 0x811C9DC5u ^ secretMix;
 	hash *= _HashMagic;
 
     [unroll]
     for (int i = 0; i < 16; i++)
     {
-        uint k = (uint)(data[i] & 0xFF);
+        uint maskByte = (mask[i >> 2] >> ((i & 3) * 8)) & 0xFFu;
+        uint k = ((uint)(data[i] & 0xFF)) ^ maskByte;
 
         k *= 0xcc9e2d51u;
         k = (k << 15) | (k >> 17);
@@ -328,10 +372,10 @@ inline uint SimpleHash(int data[16])
 inline bool IsDecrypted() {
 	const int key[16] = 
 	{
-		(int)round(_Key0), (int)round(_Key1), (int)round(_Key2), (int)round(_Key3),
-		(int)round(_Key4), (int)round(_Key5), (int)round(_Key6), (int)round(_Key7),
-		(int)round(_Key8), (int)round(_Key9), (int)round(_Key10), (int)round(_Key11),
-		(int)round(_Key12), (int)round(_Key13), (int)round(_Key14), (int)round(_Key15)
+		(int)_SHELL_DECODE_KEY0(_Key0), (int)_SHELL_DECODE_KEY1(_Key1), (int)_SHELL_DECODE_KEY2(_Key2), (int)_SHELL_DECODE_KEY3(_Key3),
+		(int)_SHELL_DECODE_KEY4(_Key4), (int)_SHELL_DECODE_KEY5(_Key5), (int)_SHELL_DECODE_KEY6(_Key6), (int)_SHELL_DECODE_KEY7(_Key7),
+		(int)_SHELL_DECODE_KEY8(_Key8), (int)_SHELL_DECODE_KEY9(_Key9), (int)_SHELL_DECODE_KEY10(_Key10), (int)_SHELL_DECODE_KEY11(_Key11),
+		(int)_SHELL_DECODE_KEY12(_Key12), (int)_SHELL_DECODE_KEY13(_Key13), (int)_SHELL_DECODE_KEY14(_Key14), (int)_SHELL_DECODE_KEY15(_Key15)
 	};
 	return SimpleHash(key) == _PasswordHash;
 }

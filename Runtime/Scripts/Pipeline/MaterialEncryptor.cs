@@ -18,8 +18,9 @@ namespace Shell.Protector
             this.rounds = rounds;
         }
 
-        public Material CreateEncryptedMaterial(string folderGuid, string fileName, Material source, Shader shader, Texture2D fallback, Texture2D mip, AuxiliaryTextures auxiliary, ProcessedTexture texture, byte[] keyBytes, int fixedKeySize, IEncryptor encryptor, Injector injector, ShaderSecrets secrets, int emissionMask = 0, MaterialObfuscator obfuscator = null)
+        public Material CreateEncryptedMaterial(string folderGuid, string fileName, Material source, Shader shader, Texture2D fallback, Texture2D mip, AuxiliaryTextures auxiliary, ProcessedTexture texture, byte[] keyBytes, int fixedKeySize, IEncryptor encryptor, Injector injector, ShaderSecrets secrets, int emissionMask = 0, MaterialObfuscator obfuscator = null, ShaderObfuscation obfuscation = null, uint meshSecret = 0u)
         {
+            obfuscation = obfuscation ?? ShaderObfuscation.Identity;
             Material result = new Material(source.shader);
             result.CopyPropertiesFromMaterial(source);
             result.shader = shader;
@@ -27,47 +28,45 @@ namespace Shell.Protector
             result.mainTexture = fallback;
 
             if (texture.Encrypted.Texture1 != null)
-                result.SetTexture(ShaderProperties.EncryptTexture0, texture.Encrypted.Texture1);
+                result.SetTexture(obfuscation.EncryptTexture0, texture.Encrypted.Texture1);
             if (texture.Encrypted.Texture2 != null)
-                result.SetTexture(ShaderProperties.EncryptTexture1, texture.Encrypted.Texture2);
+                result.SetTexture(obfuscation.EncryptTexture1, texture.Encrypted.Texture2);
 
-            result.SetTexture(ShaderProperties.MipTexture, mip);
+            result.SetTexture(obfuscation.MipTexture, mip);
             result.renderQueue = source.renderQueue;
             if (turnOnAllSafetyFallback)
                 result.SetOverrideTag("VRCFallback", "Unlit");
 
             var (widthOffset, heightOffset) = TextureEncryptManager.CalculateOffsets(originalTex);
-            result.SetInteger(ShaderProperties.WidthOffset, widthOffset);
-            result.SetInteger(ShaderProperties.HeightOffset, heightOffset);
+            result.SetInteger(obfuscation.WidthOffset, widthOffset);
+            result.SetInteger(obfuscation.HeightOffset, heightOffset);
             for (int i = 0; i < fixedKeySize; ++i)
-                result.SetFloat(ShaderProperties.KeyPrefix + i, keyBytes[i]);
+                result.SetFloat(obfuscation.GetKeyProperty(i), obfuscation.EncodeKeyValue(i, keyBytes[i]));
 
             if (algorithm == (int)ShellProtectorAlgorithm.Chacha)
             {
                 Chacha20 chacha = encryptor as Chacha20;
-                result.SetInteger(ShaderProperties.Nonce0, (int)chacha.GetNonceUint3()[0]);
-                result.SetInteger(ShaderProperties.Nonce1, (int)chacha.GetNonceUint3()[1]);
-                result.SetInteger(ShaderProperties.Nonce2, (int)chacha.GetNonceUint3()[2]);
+                result.SetInteger(obfuscation.Nonce0, (int)chacha.GetNonceUint3()[0]);
+                result.SetInteger(obfuscation.Nonce1, (int)chacha.GetNonceUint3()[1]);
+                result.SetInteger(obfuscation.Nonce2, (int)chacha.GetNonceUint3()[2]);
             }
             else if (algorithm == (int)ShellProtectorAlgorithm.XXTEA)
             {
-                result.SetInteger(ShaderProperties.Rounds, (int)rounds);
+                result.SetInteger(obfuscation.Rounds, (int)rounds);
             }
 
-            var key = new byte[16];
-            for (int i = 0; i < 16; i++)
-                key[i] = keyBytes[i];
-
+            byte[] effectiveKey = MeshSecretBinder.MixKey(keyBytes, meshSecret);
             uint hashMagic = (uint)source.GetInstanceID();
-            var hash = KeyGenerator.SimpleHash(key, hashMagic);
-            result.SetInteger(ShaderProperties.HashMagic, (int)hashMagic);
-            result.SetInteger(ShaderProperties.PasswordHash, (int)hash);
+            var hash = KeyGenerator.SimpleHash(effectiveKey, hashMagic, secrets);
+            result.SetInteger(obfuscation.HashMagic, (int)hashMagic);
+            result.SetInteger(obfuscation.PasswordHash, (int)hash);
+            result.SetFloat(obfuscation.MeshBind, meshSecret != 0u ? 1f : 0f);
 
             injector.SetKeywords(result, auxiliary.LimTexture != null);
             TextureEncryptManager.SetFormatKeywords(result, originalTex);
             if (texture.Encrypted.Layout != null)
                 BC7Format.SetLayoutProperties(result, texture.Encrypted.Layout);
-            EmissionEncryption.Apply(source, result, keyBytes, encryptor, secrets, writer, folderGuid, emissionMask);
+            EmissionEncryption.Apply(source, result, effectiveKey, encryptor, secrets, writer, folderGuid, emissionMask);
             if (obfuscator != null)
             {
                 int reset = obfuscator.Apply(result, source);

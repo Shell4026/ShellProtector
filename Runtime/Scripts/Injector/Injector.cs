@@ -45,6 +45,7 @@ namespace Shell.Protector
         protected IEncryptor Encryptor;
         // Compiled into the injected shader. The main texture must be encrypted with the same ones.
         protected ShaderSecrets Secrets = ShaderSecrets.None;
+        protected ShaderObfuscation Obfuscation = ShaderObfuscation.Identity;
 
         protected struct Decoder
         {
@@ -59,7 +60,7 @@ namespace Shell.Protector
             public string Chacha;
         }
 
-        public void Init(GameObject target, Texture2D mainTexture, byte[] key, int userKeyLength, int filter, string assetDir, IEncryptor encryptor, ShaderSecrets secrets)
+        public void Init(GameObject target, Texture2D mainTexture, byte[] key, int userKeyLength, int filter, string assetDir, IEncryptor encryptor, ShaderSecrets secrets, ShaderObfuscation obfuscation = null)
         {
             if (key.Length != 16)
             {
@@ -77,6 +78,7 @@ namespace Shell.Protector
             UserKeyLength = userKeyLength;
             Encryptor = encryptor;
             Secrets = secrets;
+            Obfuscation = obfuscation ?? ShaderObfuscation.Identity;
         }
 
         public abstract bool CanHandle(Shader shader);

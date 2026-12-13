@@ -251,9 +251,7 @@ namespace Shell.Protector
             var layers = anim.layers;
             foreach (var layer in layers)
             {
-                if (layer.name == "ShellProtectorDriver")
-                    continue;
-                if (layer.name == "ShellProtector")
+                if (AnimatorManager.IsKeyLayer(layer))
                     continue;
                 var stateMachine = layer.stateMachine;
                 if (stateMachine == null)

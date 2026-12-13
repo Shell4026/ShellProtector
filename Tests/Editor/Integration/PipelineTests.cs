@@ -556,11 +556,14 @@ namespace Shell.Protector.Tests.Integration
             AnimatorManager.AddKeyLayer(controller, animationDir, 4, 1, 3.0f, key);
             AnimatorManager.AddKeyLayer(controller, animationDir, 4, 1, 3.0f, key);
 
-            Assert.That(controller.layers.Count(l => l.name == "ShellProtector"), Is.EqualTo(1));
-            Assert.That(controller.parameters.Count(p => p.name == "key_weight"), Is.EqualTo(1));
+            Assert.That(controller.layers.Count(l => l.name == AnimatorManager.GetKeyLayerName(key)), Is.EqualTo(1));
+            Assert.That(controller.layers.Any(l => l.name.Contains("ShellProtector")), Is.False);
+            Assert.That(controller.parameters.Count(p => p.name == AnimatorManager.GetKeyWeightName(key)), Is.EqualTo(1));
+            Assert.That(controller.parameters.Any(p => p.name == "key_weight"), Is.False);
             Assert.That(controller.parameters.Count(p => p.name == ParameterManager.GetKeyName(0, key)), Is.EqualTo(1));
             Assert.That(controller.parameters.Count(p => p.name == ParameterManager.GetSyncLockName(1, key)), Is.EqualTo(1));
             Assert.That(controller.parameters.Count(p => p.name == ParameterManager.GetSyncSwitchName(0, 1, key)), Is.EqualTo(1));
+            Assert.That(controller.parameters.Count(p => p.name == AnimatorManager.GetDecoyParamName(0, key)), Is.EqualTo(1));
         }
 
         [Test]
@@ -576,11 +579,14 @@ namespace Shell.Protector.Tests.Integration
             AnimatorManager.AddKeyLayer(controller, animationDir, 4, 2, 3.0f, otherKey);
             AnimatorManager.AddKeyLayer(controller, animationDir, 4, 2, 3.0f, key);
 
-            foreach (string name in new[] { "ShellProtector", "ShellProtectorMux", "ShellProtectorDemux" })
+            foreach (string name in new[] { AnimatorManager.GetKeyLayerName(key), AnimatorManager.GetMuxLayerName(key), AnimatorManager.GetDemuxLayerName(key) })
                 Assert.That(controller.layers.Count(l => l.name == name), Is.EqualTo(1), name);
+            foreach (string oldName in new[] { AnimatorManager.GetKeyLayerName(otherKey), AnimatorManager.GetMuxLayerName(otherKey), AnimatorManager.GetDemuxLayerName(otherKey) })
+                Assert.That(controller.layers.Any(l => l.name == oldName), Is.False, oldName);
 
-            AnimatorStateMachine demux = controller.layers.Single(l => l.name == "ShellProtectorDemux").stateMachine;
-            var demuxCopies = demux.states.SelectMany(s => s.state.behaviours.OfType<VRCAvatarParameterDriver>()).SelectMany(d => d.parameters).ToArray();
+            AnimatorStateMachine demux = controller.layers.Single(l => l.name == AnimatorManager.GetDemuxLayerName(key)).stateMachine;
+            var demuxCopies = demux.states.SelectMany(s => s.state.behaviours.OfType<VRCAvatarParameterDriver>())
+                .SelectMany(d => d.parameters).Where(p => p.type == VRC_AvatarParameterDriver.ChangeType.Copy).ToArray();
             Assert.That(demuxCopies.Select(p => p.name), Is.EquivalentTo(Enumerable.Range(0, 4).Select(i => ParameterManager.GetKeyName(i, key))));
             Assert.That(controller.parameters.Select(p => p.name), Does.Contain(ParameterManager.GetKeyName(0, key)));
         }
@@ -596,32 +602,146 @@ namespace Shell.Protector.Tests.Integration
 
             AnimatorManager.AddKeyLayer(controller, "Assets/ShellProtector/Runtime/Animations", keyLength, syncSize, 3.0f, key);
 
-            AnimatorStateMachine mux = controller.layers.Single(l => l.name == "ShellProtectorMux").stateMachine;
+            AnimatorStateMachine mux = controller.layers.Single(l => l.name == AnimatorManager.GetMuxLayerName(key)).stateMachine;
             AnimatorState State(string name) => mux.states.Single(s => s.state.name == name).state;
             int steps = keyLength / syncSize;
+            int[] stepOrder = AnimatorManager.GetStepOrder(steps, syncSize, key);
 
             for (int step = 0; step < steps; ++step)
             {
+                int chunk = stepOrder[step];
                 // The saved keys go into the synced keys, which the demux layer copies into the keys.
-                var copies = State("mux" + step + "_sync").behaviours.OfType<VRCAvatarParameterDriver>()
+                var copies = State(key.ObfuscateParameter("mux_s_" + step)).behaviours.OfType<VRCAvatarParameterDriver>()
                     .SelectMany(d => d.parameters).Where(p => p.type == VRC_AvatarParameterDriver.ChangeType.Copy).ToArray();
                 Assert.That(copies.Select(p => p.source),
-                    Is.EqualTo(Enumerable.Range(0, syncSize).Select(i => ParameterManager.GetSavedKeyName(step * syncSize + i, key))));
+                    Is.EqualTo(Enumerable.Range(0, syncSize).Select(i => ParameterManager.GetSavedKeyName(chunk * syncSize + i, key))));
                 Assert.That(copies.Select(p => p.name),
                     Is.EqualTo(Enumerable.Range(0, syncSize).Select(i => ParameterManager.GetSyncedKeyName(i, syncSize, key))));
 
                 // The lock stays on while remote players' synced floats settle, and then stays off long enough to be synced.
-                Assert.That(State("mux" + step + "_lock").transitions.Single().duration, Is.GreaterThan(0f));
-                Assert.That(State("mux" + step + "_sync").transitions.Single().duration, Is.GreaterThan(0f));
+                Assert.That(State(key.ObfuscateParameter("mux_l_" + step)).transitions.Single().duration, Is.GreaterThan(0f));
+                Assert.That(State(key.ObfuscateParameter("mux_s_" + step)).transitions.Single().duration, Is.GreaterThan(0f));
             }
 
-            Assert.That(State("mux" + (steps - 1) + "_unlock").transitions.Single().isExit, Is.True);
+            Assert.That(State(key.ObfuscateParameter("mux_u_" + (steps - 1))).transitions.Single().isExit, Is.True);
 
-            AnimatorStateMachine demux = controller.layers.Single(l => l.name == "ShellProtectorDemux").stateMachine;
-            var demuxCopies = demux.states.SelectMany(s => s.state.behaviours.OfType<VRCAvatarParameterDriver>()).SelectMany(d => d.parameters).ToArray();
+            AnimatorStateMachine demux = controller.layers.Single(l => l.name == AnimatorManager.GetDemuxLayerName(key)).stateMachine;
+            var demuxCopies = demux.states.SelectMany(s => s.state.behaviours.OfType<VRCAvatarParameterDriver>())
+                .SelectMany(d => d.parameters).Where(p => p.type == VRC_AvatarParameterDriver.ChangeType.Copy).ToArray();
             Assert.That(demuxCopies.Select(p => p.name), Is.EquivalentTo(Enumerable.Range(0, keyLength).Select(i => ParameterManager.GetKeyName(i, key))));
             Assert.That(controller.parameters.Select(p => p.name), Does.Contain(ParameterManager.GetSyncLockName(syncSize, key)));
             Assert.That(controller.parameters.Select(p => p.name), Does.Not.Contain(ParameterManager.GetSyncLockName(1, key)));
+        }
+
+        [TestCase(8, 2)]
+        [TestCase(16, 4)]
+        public void AddKeyLayer_WithBroadcastControl_AddsPrivacyLockBurstClearAndLocalCopy(int keyLength, int syncSize)
+        {
+            string controllerDir = TestAssetScope.GeneratedRoot + "/BroadcastControl";
+            TestAssetScope.EnsureFolder(controllerDir);
+            AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(controllerDir + "/fx.controller");
+            UserKey key = TestKeys.UserKey;
+
+            AnimatorManager.AddKeyLayer(controller, "Assets/ShellProtector/Runtime/Animations", keyLength, syncSize, 3.0f, key, enableBroadcastControl: true);
+
+            string broadcastName = ParameterManager.GetBroadcastKeyName(key);
+            string burstName = ParameterManager.GetBurstKeyName(key);
+            Assert.That(controller.parameters.Select(p => p.name), Does.Contain(broadcastName));
+            Assert.That(controller.parameters.Select(p => p.name), Does.Contain(burstName));
+
+            AnimatorStateMachine mux = controller.layers.Single(l => l.name == AnimatorManager.GetMuxLayerName(key)).stateMachine;
+            AnimatorState MuxState(string logicalName) => mux.states.Single(s => s.state.name == key.ObfuscateParameter(logicalName)).state;
+
+            AnimatorState idle = MuxState("mux_idle");
+            var idleSets = idle.behaviours.OfType<VRCAvatarParameterDriver>().SelectMany(d => d.parameters).ToArray();
+            Assert.That(idleSets.Single(p => p.name == ParameterManager.GetSyncLockName(syncSize, key)).value, Is.EqualTo(1f));
+            Assert.That(idleSets.Where(p => p.name == ParameterManager.GetSyncedKeyName(0, syncSize, key)).Single().value, Is.EqualTo(0f));
+
+            Assert.That(idle.transitions.Length, Is.EqualTo(2));
+            Assert.That(idle.transitions.Any(t => t.conditions.Any(c => c.parameter == broadcastName && c.mode == AnimatorConditionMode.If)), Is.True);
+            Assert.That(idle.transitions.Any(t => t.conditions.Any(c => c.parameter == burstName && c.mode == AnimatorConditionMode.If)), Is.True);
+
+            var lock0Sets = MuxState("mux_l_0").behaviours.OfType<VRCAvatarParameterDriver>().SelectMany(d => d.parameters).ToArray();
+            Assert.That(lock0Sets.Single(p => p.name == burstName).value, Is.EqualTo(0f));
+
+            AnimatorState clearLock = MuxState("mux_cl");
+            AnimatorState clearValues = MuxState("mux_cv");
+            Assert.That(clearLock.behaviours.OfType<VRCAvatarParameterDriver>().SelectMany(d => d.parameters)
+                .Single(p => p.name == ParameterManager.GetSyncLockName(syncSize, key)).value, Is.EqualTo(1f));
+            Assert.That(clearValues.behaviours.OfType<VRCAvatarParameterDriver>().SelectMany(d => d.parameters)
+                .Count(p => p.type == VRC_AvatarParameterDriver.ChangeType.Set && p.value == 0f),
+                Is.EqualTo(syncSize + ShellProtector.GetRequiredSwitchCount(keyLength, syncSize)));
+            Assert.That(clearValues.transitions.Single().isExit, Is.True);
+
+            AnimatorStateMachine demux = controller.layers.Single(l => l.name == AnimatorManager.GetDemuxLayerName(key)).stateMachine;
+            AnimatorState localCopy = demux.states.Single(s => s.state.name == key.ObfuscateParameter("demux_lc")).state;
+            var localCopies = localCopy.behaviours.OfType<VRCAvatarParameterDriver>().SelectMany(d => d.parameters)
+                .Where(p => p.type == VRC_AvatarParameterDriver.ChangeType.Copy).ToArray();
+            Assert.That(localCopies.Select(p => p.source), Is.EqualTo(Enumerable.Range(0, keyLength).Select(i => ParameterManager.GetSavedKeyName(i, key))));
+            Assert.That(localCopies.Select(p => p.name), Is.EqualTo(Enumerable.Range(0, keyLength).Select(i => ParameterManager.GetKeyName(i, key))));
+
+            foreach (AnimatorStateTransition t in demux.anyStateTransitions)
+                Assert.That(t.conditions.Any(c => c.parameter == ParameterManager.GetIsLocalName() && c.mode == AnimatorConditionMode.IfNot), Is.True);
+        }
+
+        [Test]
+        public void ManualEncrypt_WithBroadcastControl_InstallsMenuAndAddsLocalParameters()
+        {
+            Fixture fixture = CreateFixture("BroadcastMenu");
+            SetSerializedField(fixture.Protector, "syncSize", 2);
+            SetSerializedField(fixture.Protector, "enableBroadcastControl", true);
+            SetSerializedField(fixture.Protector, "broadcastDefaultOn", false);
+            UserKey key = fixture.Protector.GetUserKey();
+
+            GameObject encryptedAvatar = fixture.Protector.Encrypt(false);
+            sceneObjects.Add(encryptedAvatar);
+
+            ScriptableObject parameters = VrcExpressionParametersTestUtil.GetDescriptorParameters(encryptedAvatar.GetComponent<VRCAvatarDescriptor>());
+            VrcExpressionParametersTestUtil.ParameterSnapshot[] snapshot = VrcExpressionParametersTestUtil.Read(parameters).ToArray();
+            Assert.That(snapshot.Single(p => p.Name == ParameterManager.GetBroadcastKeyName(key)).NetworkSynced, Is.False);
+            Assert.That(snapshot.Single(p => p.Name == ParameterManager.GetBurstKeyName(key)).NetworkSynced, Is.False);
+
+            Transform menuObj = encryptedAvatar.transform.Find(KeyBroadcastMenu.InstallerObjectName);
+            VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu rootMenu = null;
+            if (menuObj != null)
+            {
+                Component installer = menuObj.GetComponent("ModularAvatarMenuInstaller");
+                Assert.That(installer, Is.Not.Null);
+                rootMenu = new SerializedObject(installer).FindProperty("menuToAppend").objectReferenceValue
+                    as VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu;
+            }
+            else
+            {
+                rootMenu = encryptedAvatar.GetComponent<VRCAvatarDescriptor>().expressionsMenu;
+            }
+
+            Assert.That(rootMenu, Is.Not.Null);
+            var subMenuControl = rootMenu.controls.Single(c => c.name == KeyBroadcastMenu.RootControlName);
+            Assert.That(subMenuControl.subMenu, Is.Not.Null);
+            Assert.That(subMenuControl.subMenu.controls.Select(c => c.parameter.name),
+                Is.EqualTo(new[] { ParameterManager.GetBroadcastKeyName(key), ParameterManager.GetBurstKeyName(key) }));
+        }
+
+        [Test]
+        public void DeferredPass_BindsUv7SecretEvenWhenOptimizerClonedMaterialAndMesh()
+        {
+            Fixture fixture = CreateFixture("DeferredClonedMat");
+            DeferredPass deferred = fixture.Protector.EncryptWithoutObfuscation();
+            Assert.That(deferred, Is.Not.Null);
+
+            // Simulate an optimizer (e.g. AAO) cloning both the mesh and the encrypted material between Transforming and PlatformFinish.
+            SkinnedMeshRenderer body = fixture.Avatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
+            Material clonedMat = Object.Instantiate(body.sharedMaterial);
+            sceneObjects.Add(clonedMat);
+            Mesh clonedMesh = Object.Instantiate(body.sharedMesh);
+            sceneObjects.Add(clonedMesh);
+            body.sharedMaterial = clonedMat;
+            body.sharedMesh = clonedMesh;
+
+            deferred.Run(fixture.Avatar);
+
+            Assert.That(MeshSecretBinder.ReadFromMesh(body.sharedMesh), Is.Not.EqualTo(0u),
+                "UV7 secret must still be bound when an optimizer cloned the encrypted material.");
         }
 
         private Fixture CreateFixture(string name, string assetDir = TestAssetScope.GeneratedRoot)
@@ -800,8 +920,11 @@ namespace Shell.Protector.Tests.Integration
             Assert.That(encryptedMaterial, Is.Not.SameAs(originalMaterial));
             Assert.That(encryptedMaterial.name, Does.Contain("_encrypted"));
             Assert.That(encryptedMaterial.mainTexture, Is.Not.SameAs(originalMaterial.mainTexture));
-            Assert.That(encryptedMaterial.GetTexture("_EncryptTex0"), Is.Not.Null);
-            Assert.That(encryptedMaterial.GetTexture("_MipTex"), Is.Not.Null);
+            ShaderObfuscation obf = LilToonShaders.GetObfuscation();
+            Assert.That(encryptedMaterial.GetTexture(obf.EncryptTexture0), Is.Not.Null);
+            Assert.That(encryptedMaterial.GetTexture(obf.MipTexture), Is.Not.Null);
+            Assert.That(encryptedMaterial.HasProperty("_Key0"), Is.False, "Obfuscated shaders must not expose _Key0.");
+            Assert.That(encryptedMaterial.HasProperty("_EncryptTex0"), Is.False, "Obfuscated shaders must not expose _EncryptTex0.");
             Assert.That(encryptedMaterial.GetTag("VRCFallback", false), Is.EqualTo("Unlit"));
             Assert.That(encryptedMaterial.IsKeywordEnabled("_SHELL_PROTECTOR_CHACHA"), Is.True);
             Assert.That(AssetDatabase.GetAssetPath(encryptedMaterial), Does.StartWith(TestAssetScope.GeneratedRoot));
@@ -811,8 +934,9 @@ namespace Shell.Protector.Tests.Integration
         {
             string avatarRoot = expectedRoot + "/" + avatar.name.Replace("_encrypted", "");
             Material encryptedMaterial = avatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>().sharedMaterial;
-            Texture2D encryptedTexture = encryptedMaterial.GetTexture("_EncryptTex0") as Texture2D;
-            Texture2D mipTexture = encryptedMaterial.GetTexture("_MipTex") as Texture2D;
+            ShaderObfuscation obf = LilToonShaders.GetObfuscation();
+            Texture2D encryptedTexture = encryptedMaterial.GetTexture(obf.EncryptTexture0) as Texture2D;
+            Texture2D mipTexture = encryptedMaterial.GetTexture(obf.MipTexture) as Texture2D;
             string materialPath = AssetDatabase.GetAssetPath(encryptedMaterial).Replace('\\', '/');
             string texturePath = AssetDatabase.GetAssetPath(encryptedTexture).Replace('\\', '/');
             string mipPath = AssetDatabase.GetAssetPath(mipTexture).Replace('\\', '/');
@@ -842,11 +966,19 @@ namespace Shell.Protector.Tests.Integration
             AnimatorController fx = Pipeline.GetFx(avatar);
 
             Assert.That(fx, Is.Not.Null);
-            Assert.That(fx.layers.Select(l => l.name), Does.Contain("ShellProtector"));
-            Assert.That(fx.layers.Select(l => l.name), Does.Contain("ShellProtectorDemux"));
+            Assert.That(fx.layers.Select(l => l.name), Does.Contain(AnimatorManager.GetKeyLayerName(key)));
+            Assert.That(fx.layers.Select(l => l.name), Does.Contain(AnimatorManager.GetDemuxLayerName(key)));
+            Assert.That(fx.layers.Any(l => l.name.Contains("ShellProtector")), Is.False);
             Assert.That(fx.parameters.Select(p => p.name), Does.Contain(ParameterManager.GetKeyName(0, key)));
             Assert.That(fx.parameters.Select(p => p.name), Does.Contain(ParameterManager.GetSyncLockName(1, key)));
-            Assert.That(fx.parameters.Any(p => p.name.StartsWith("SHELL_PROTECTOR_") || p.name == "encrypt_lock" || p.name == "pkey"), Is.False);
+            Assert.That(fx.parameters.Select(p => p.name), Does.Contain(AnimatorManager.GetDecoyParamName(0, key)));
+            Assert.That(fx.parameters.Any(p => p.name.StartsWith("SHELL_PROTECTOR_") || p.name == "encrypt_lock" || p.name == "pkey" || p.name == "key_weight"), Is.False);
+
+            // Key layer Direct BlendTree mixes 16 real keys with 8 decoy trees.
+            AnimatorControllerLayer keyLayer = fx.layers.Single(l => l.name == AnimatorManager.GetKeyLayerName(key));
+            var rootTree = keyLayer.stateMachine.states.Single().state.motion as BlendTree;
+            Assert.That(rootTree, Is.Not.Null);
+            Assert.That(rootTree.children.Length, Is.EqualTo(ShellProtector.KeySize + ShaderObfuscation.DecoyCount));
         }
 
         private static void AssertExpressionParameters(GameObject avatar, UserKey key)
@@ -869,6 +1001,7 @@ namespace Shell.Protector.Tests.Integration
 
             Assert.That(renderer.sharedMesh.blendShapeCount, Is.EqualTo(1));
             Assert.That(renderer.sharedMesh.GetBlendShapeName(0), Is.Not.EqualTo("Smile"));
+            Assert.That(MeshSecretBinder.ReadFromMesh(renderer.sharedMesh), Is.Not.EqualTo(0u));
             Assert.That(AssetDatabase.GetAssetPath(renderer.sharedMesh), Does.StartWith(TestAssetScope.GeneratedRoot));
         }
 

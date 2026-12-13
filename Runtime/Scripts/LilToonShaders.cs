@@ -19,6 +19,8 @@ namespace Shell.Protector
         public const string Folder = "Assets/ShellProtector/lilToon";
         const string SettingsFile = "ShellProtectorSecrets.json";
         const string DataFile = "lilCustomShaderDatas.lilblock";
+        const string PropertiesFile = "lilCustomShaderProperties.lilblock";
+        const string CustomFile = "custom.hlsl";
         const string InsertFile = "custom_insert.hlsl";
         // Hash of the package's .cginc files that the copy includes by path (see GetShader).
         const string IncludesFile = "ShellProtectorIncludes.txt";
@@ -29,11 +31,17 @@ namespace Shell.Protector
             // Appended to the shader name, so the copy doesn't clash with the package's shaders or with another copy.
             public string id;
             public ShaderSecrets secrets;
+            public ShaderObfuscation obfuscation;
         }
 
         public static ShaderSecrets GetSecrets()
         {
             return LoadOrCreateSettings().secrets;
+        }
+
+        public static ShaderObfuscation GetObfuscation()
+        {
+            return LoadOrCreateSettings().obfuscation;
         }
 
         // Brings the copy up to date and returns the shader of the given container, e.g. "lts" for lts.lilcontainer.
@@ -88,6 +96,10 @@ namespace Shell.Protector
                 }
                 return shaderName.Replace(text, m => "ShaderName \"" + m.Groups[1].Value + "_" + settings.id + "\"", 1);
             }
+            if (fileName == PropertiesFile)
+                return settings.obfuscation.TransformPropertiesBlock(text);
+            if (fileName == CustomFile)
+                return settings.obfuscation.ApplyTextureNames(text).Replace(ShaderProperties.PasswordHash, settings.obfuscation.PasswordHash);
             if (fileName == InsertFile)
             {
                 // The package includes Protector.cginc and Emission.cginc by relative paths that don't resolve from the copy.
@@ -100,7 +112,7 @@ namespace Shell.Protector
                 return include.Replace(text, m =>
                 {
                     string path = "#include \"" + OutputPaths.Combine(shaderDir, m.Groups[1].Value) + "\"";
-                    return m.Groups[1].Value == "Protector.cginc" ? settings.secrets.ToDefines() + path : path;
+                    return m.Groups[1].Value == "Protector.cginc" ? settings.secrets.ToDefines() + settings.obfuscation.ToDefines() + path : path;
                 });
             }
             return text;
@@ -138,8 +150,15 @@ namespace Shell.Protector
                 try
                 {
                     Settings loaded = JsonUtility.FromJson<Settings>(File.ReadAllText(path));
-                    if (loaded != null && !string.IsNullOrEmpty(loaded.id) && loaded.secrets != null && loaded.secrets.IsValid)
+                    if (loaded != null && !string.IsNullOrEmpty(loaded.id) && loaded.secrets != null && loaded.secrets.IsValid && loaded.secrets.IsPolymorphic)
+                    {
+                        if (loaded.obfuscation == null || !loaded.obfuscation.IsValid)
+                        {
+                            loaded.obfuscation = ShaderObfuscation.Generate();
+                            File.WriteAllText(path, JsonUtility.ToJson(loaded, true));
+                        }
                         return loaded;
+                    }
                 }
                 catch (ArgumentException e)
                 {
@@ -148,7 +167,12 @@ namespace Shell.Protector
             }
 
             // New secrets change the copy, so lilToon materials encrypted before decrypt to noise until they are encrypted again.
-            var settings = new Settings { id = RandomId(), secrets = ShaderSecrets.Generate() };
+            var settings = new Settings
+            {
+                id = RandomId(),
+                secrets = ShaderSecrets.Generate(),
+                obfuscation = ShaderObfuscation.Generate()
+            };
             Directory.CreateDirectory(Folder);
             File.WriteAllText(path, JsonUtility.ToJson(settings, true));
             return settings;

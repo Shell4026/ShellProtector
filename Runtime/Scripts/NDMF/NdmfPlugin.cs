@@ -11,10 +11,24 @@ public class NdmfPlugin : Plugin<NdmfPlugin>
     sealed class BuildState
     {
         public DeferredPass Deferred;
+        public bool MenuInstalled;
     }
 
     protected override void Configure()
     {
+        // Attach the MA Menu Installer before Modular Avatar's Transforming phase runs MenuInstallPluginPass.
+        InPhase(BuildPhase.Generating).
+            Run("Installing ShellProtector broadcast menu", ctx =>
+            {
+                var shellProtector = ctx.AvatarRootObject.GetComponentInChildren<ShellProtector>(true);
+                if (shellProtector == null || !shellProtector.EnableBroadcastControl || ParameterManager.IsOscMultiplexed(shellProtector.SyncSize))
+                    return;
+
+                shellProtector.EnsureParameterSalt();
+                KeyBroadcastMenu.Install(ctx.AvatarRootObject, shellProtector.GetUserKey(), null, null, saveAsAsset: false, useModularAvatar: true);
+                ctx.GetState<BuildState>().MenuInstalled = true;
+            });
+
         InPhase(BuildPhase.Transforming).
             AfterPlugin("nadena.dev.modular-avatar").
             AfterPlugin("io.github.azukimochi.light-limit-changer").
@@ -23,7 +37,10 @@ public class NdmfPlugin : Plugin<NdmfPlugin>
                 Debug.Log("After encrypting Shell Protector");
                 var shellProtector = ctx.AvatarRootObject.GetComponentInChildren<ShellProtector>(true);
                 if (shellProtector)
-                    ctx.GetState<BuildState>().Deferred = shellProtector.EncryptWithoutObfuscation(OriginalOf);
+                {
+                    var state = ctx.GetState<BuildState>();
+                    state.Deferred = shellProtector.EncryptWithoutObfuscation(OriginalOf, state.MenuInstalled);
+                }
             });
 
         // Runs in PlatformFinish so every optimizer and name-based validator (such as FermataFT's output validation)

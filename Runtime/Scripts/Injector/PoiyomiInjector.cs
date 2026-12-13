@@ -50,32 +50,33 @@ namespace Shell.Protector
             if (shaderData == null)
                 return null;
 
-            const string declare = @"
+            string declare = Obfuscation.ApplyTextureNames(@"
             UNITY_DECLARE_TEX2D(_MipTex);
             UNITY_DECLARE_TEX2D(_EncryptTex0);
             Texture2D _EncryptTex1;
 
             float4 _EncryptTex0_TexelSize;
-            int _PasswordHash;
-";
+            int ") + Obfuscation.PasswordHash + ";\n";
             const string vertexOut = @"
 			struct VertexOut
 			{
-				int isDecrypted : SHELL0;";
+				int isDecrypted : SHELL0;
+				nointerpolation uint shellMeshKey : SHELL1;";
 
             int version = AssetManager.GetInstance().GetShaderType(shader);
             if(version >= 80)
             {
                 // The secrets go in front of every include: whichever include comes first in a pass is the one that counts.
                 string emissionDir = Path.Combine(Path.GetDirectoryName(decodeDir), "Emission.cginc").Replace('\\', '/');
-                string includeStr = Secrets.ToDefines() + string.Format("#include \"{0}\"\n#include \"{1}\"", decodeDir, emissionDir);
+                string includeStr = Secrets.ToDefines() + Obfuscation.ToDefines() + string.Format("#include \"{0}\"\n#include \"{1}\"", decodeDir, emissionDir);
                 // 11.0 declares _MainTex without a sampler when PROP_MAINTEX is off, so both branches declare the decryption's textures.
                 shaderData = Regex.Replace(shaderData, "UNITY_DECLARE_TEX2D(_NOSAMPLER)?\\(_MainTex\\);", "UNITY_DECLARE_TEX2D$1(_MainTex);" + declare);
 
-                shaderData = Regex.Replace(shaderData, "POI2D_SAMPLER_PAN\\((.*?), _MainTex", "POI2D_SAMPLER_PAN($1, _MipTex");
-                shaderData = Regex.Replace(shaderData, "UNITY_SAMPLE_TEX2D_SAMPLER_LOD\\((.*?), _MainTex", "UNITY_SAMPLE_TEX2D_SAMPLER_LOD($1, _MipTex");
-                shaderData = Regex.Replace(shaderData, "UNITY_SAMPLE_TEX2D_SAMPLER\\((.*?), _MainTex", "UNITY_SAMPLE_TEX2D_SAMPLER($1, _MipTex");
+                shaderData = Regex.Replace(shaderData, "POI2D_SAMPLER_PAN\\((.*?), _MainTex", "POI2D_SAMPLER_PAN($1, " + Obfuscation.MipTexture);
+                shaderData = Regex.Replace(shaderData, "UNITY_SAMPLE_TEX2D_SAMPLER_LOD\\((.*?), _MainTex", "UNITY_SAMPLE_TEX2D_SAMPLER_LOD($1, " + Obfuscation.MipTexture);
+                shaderData = Regex.Replace(shaderData, "UNITY_SAMPLE_TEX2D_SAMPLER\\((.*?), _MainTex", "UNITY_SAMPLE_TEX2D_SAMPLER($1, " + Obfuscation.MipTexture);
                 shaderData = Regex.Replace(shaderData, "float4 frag\\(", includeStr + "\n\t\t\tfloat4 frag(");
+                shaderData = Regex.Replace(shaderData, @"(struct\s+appdata[\r\n]+[ \t]*\{)", "$1\n\t\t\t\tfloat2 shellUvSecret : TEXCOORD7;");
                 shaderData = Regex.Replace(shaderData, "struct VertexOut[\r\n]+[ \t]*\\{", string.Format("{0}\r\n{1}", includeStr, vertexOut));
                 shaderData = InjectVertexDecryptionState(shaderData);
                 string shaderCode = ShaderCodeNoFilter;
@@ -83,9 +84,10 @@ namespace Shell.Protector
                     shaderCode = ShaderCodeNoFilter;
                 else if (Filter == 1)
                     shaderCode = ShaderCodeBilinear;
+                shaderCode = Obfuscation.ApplyTextureNames(shaderCode);
 
                 // Emission.cginc reuses the vertex stage's result instead of hashing the key again per pixel.
-                shaderData = Regex.Replace(shaderData, "float4 mainTexture = .*?;", string.Format("bool isDecrypted = i.isDecrypted == 1;\r\n_ShellDecryptedState = isDecrypted ? 1 : 0;\r\n{0}", shaderCode));
+                shaderData = Regex.Replace(shaderData, "float4 mainTexture = .*?;", string.Format("_ShellMeshSecret = i.shellMeshKey;\r\nbool isDecrypted = i.isDecrypted == 1;\r\n_ShellDecryptedState = isDecrypted ? 1 : 0;\r\n{0}", shaderCode));
                 // 10.0+ declares the rim colors as half4, and 11.0 samples them in ApplySurfaceRimsAtStage, where mainTexture
                 // is out of scope. _ShellMainColor is the decrypted main color (0 while locked).
                 string rimMainColor = version == 80 ? "float4(poiFragData.baseColor, poiFragData.alpha)" : version >= 100 ? "_ShellMainColor" : "mainTexture";
@@ -116,14 +118,21 @@ namespace Shell.Protector
         {
             // Match a complete vertex function, including nested blocks. Other functions
             // (notably Wrapped lighting's RTWrapFunc) also return a variable named o.
-            const string vertexFunction = @"\bVertexOut\s+vert\s*\([^)]*\)\s*\{
+            const string vertexFunction = @"\bVertexOut\s+vert\s*\(\s*(\w+)\s+(\w+)[^)]*\)\s*\{
                 (?: //[^\r\n]* | /\*[\s\S]*?\*/ | [^{}\/]+ | /(?![/*])
                   | \{ (?<depth>) | \} (?<-depth>) )*
                 (?(depth)(?!)) \}";
 
             return Regex.Replace(shaderData, vertexFunction, match =>
-                Regex.Replace(match.Value, @"\breturn\s+o\s*;",
-                    "o.isDecrypted = IsDecrypted();\n                return o;"),
+            {
+                string inputType = match.Groups[1].Value;
+                string inputName = match.Groups[2].Value;
+                string meshKeyAssign = inputType == "appdata"
+                    ? "o.shellMeshKey = ShellPackMeshSecret(" + inputName + ".shellUvSecret);"
+                    : "o.shellMeshKey = 0u;";
+                return Regex.Replace(match.Value, @"\breturn\s+o\s*;",
+                    meshKeyAssign + "\n                _ShellMeshSecret = o.shellMeshKey;\n                o.isDecrypted = IsDecrypted();\n                return o;");
+            },
                 RegexOptions.IgnorePatternWhitespace);
         }
 
@@ -136,27 +145,7 @@ namespace Shell.Protector
             if (match.Success)
             {
                 int suffixIndex = match.Index + match.Length;
-                string properties = @"
-" + ShaderProperties.MipTexture + @" (""MipReference"", 2D) = ""white"" { }
-" + ShaderProperties.EncryptTexture0 + @" (""Encrypted0"", 2D) = ""white"" { }
-" + ShaderProperties.EncryptTexture1 + @" (""Encrypted1"", 2D) = ""white"" { }
-" + ShaderProperties.WidthOffset + @" (""Woffset"", integer) = 0
-" + ShaderProperties.HeightOffset + @" (""Hoffset"", integer) = 0
-" + ShaderProperties.Nonce0 + @" (""Nonce"", integer) = 0
-" + ShaderProperties.Nonce1 + @" (""Nonce"", integer) = 0
-" + ShaderProperties.Nonce2 + @" (""Nonce"", integer) = 0
-" + ShaderProperties.Rounds + @" (""Rounds"", integer) = 0
-" + ShaderProperties.PasswordHash + @" (""PasswordHash"", integer) = 0
-" + ShaderProperties.HashMagic + @" (""HashMagic"", integer) = 0
-[HideInInspector] " + ShaderProperties.SourceTexelSize + @" (""Source size"", Vector) = (1,1,1,1)
-[HideInInspector] " + ShaderProperties.SourceSampling + @" (""Source sampling"", Vector) = (1,1,0,0)
-";
-                for (int i = 0; i < 4; ++i)
-                    properties += "[HideInInspector] " + ShaderProperties.MipOffsetsPrefix + i + " (\"Mip offsets " + i + "\", Vector) = (0,0,0,0)\n";
-
-                for (int i = 0; i < 16; ++i)
-                    properties += ShaderProperties.KeyPrefix + i + " (\"key" + i + "\", float) = 0\n";
-
+                string properties = Obfuscation.BuildPoiyomiProperties();
                 data = data.Insert(suffixIndex, properties + EmissionEncryption.Properties(4));
             }
             else

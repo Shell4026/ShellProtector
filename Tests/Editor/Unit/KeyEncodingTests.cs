@@ -43,6 +43,27 @@ namespace Shell.Protector.Tests.Unit
             foreach (byte b in TestKeys.UserKey.GetKeyBytes())
                 Assert.That(b, Is.LessThanOrEqualTo(UserKey.MaxKeyByte));
         }
+
+        [Test]
+        public void AffineKeyCurve_RoundTripsEveryByteThroughNetworkQuantization()
+        {
+            ShaderObfuscation obf = ShaderObfuscation.Generate();
+            for (int i = 0; i < ShaderObfuscation.KeyCount; ++i)
+            {
+                bool invert = obf.IsKeyInverted(i);
+                int bias = obf.GetKeyBias(i);
+                float low = AnimatorManager.CreateKeyCurve(false, invert, bias).Evaluate(AnimatorManager.KeyCurveEnd);
+                float high = AnimatorManager.CreateKeyCurve(true, invert, bias).Evaluate(AnimatorManager.KeyCurveEnd);
+                for (int b = 0; b <= UserKey.MaxKeyByte; ++b)
+                {
+                    float param = QuantizeForNetwork(Encode(b));
+                    float weight = (param + 1.0f) / 2.0f;
+                    float encoded = low * (1.0f - weight) + high * weight;
+                    Assert.That(obf.DecodeKeyValue(i, encoded), Is.EqualTo(b), $"slot {i}, byte {b}");
+                    Assert.That(Mathf.RoundToInt(encoded), Is.EqualTo(Mathf.RoundToInt(obf.EncodeKeyValue(i, (byte)b))));
+                }
+            }
+        }
     }
 }
 #endif
