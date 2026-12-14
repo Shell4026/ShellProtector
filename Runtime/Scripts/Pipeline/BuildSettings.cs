@@ -19,7 +19,6 @@ namespace Shell.Protector
         public int KeySize { get; set; }
         public int SyncSize { get; set; }
         public bool EnableBroadcastControl { get; set; }
-        public bool BroadcastDefaultOn { get; set; }
         public bool DeleteFolders { get; set; }
         public bool UseSmallMipTexture { get; set; }
         public bool PreserveMMD { get; set; }

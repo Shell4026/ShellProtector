@@ -107,7 +107,7 @@ The inspector shows how many bits are used and how many are free.
 
 Available at sync speed 2 or higher and on by default. It adds a `ShellProtector` submenu to the avatar's Expressions Menu so you can control when the key is sent to other players. It uses local-only parameters, costs no extra sync bits, and keeps your own view decrypted even while broadcasting is off.
 
-- **Key Broadcast**: Toggles continuous key broadcasting to others. Turn off **Broadcast key on load** in the inspector to start with it off when loading the avatar.
+- **Key Broadcast**: Toggles continuous key broadcasting to others. Enabled by default.
 - **Sync Once**: Sends the key once and immediately clears the synced parameters.
 
 ![Key broadcast control menu](./Documentation~/key_broadcast_menu.png)

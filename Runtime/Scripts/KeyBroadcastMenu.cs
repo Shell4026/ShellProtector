@@ -63,7 +63,7 @@ namespace Shell.Protector
         }
 
         // Uses MA Menu Installer when Modular Avatar is present; falls back to appending to the descriptor's menu directly.
-        public static VRCExpressionsMenu Install(GameObject avatar, UserKey key, OutputPaths paths, AssetWriter writer, bool saveAsAsset, bool useModularAvatar, bool broadcastDefaultOn = false)
+        public static VRCExpressionsMenu Install(GameObject avatar, UserKey key, OutputPaths paths, AssetWriter writer, bool saveAsAsset, bool useModularAvatar)
         {
             if (avatar == null || key == null)
                 return null;
@@ -73,7 +73,7 @@ namespace Shell.Protector
 #if MODULAR
             if (useModularAvatar)
             {
-                AttachModularAvatarInstaller(avatar, menu, key, broadcastDefaultOn);
+                AttachModularAvatarInstaller(avatar, menu, key);
                 return menu;
             }
 #endif
@@ -82,7 +82,7 @@ namespace Shell.Protector
         }
 
 #if MODULAR
-        public static ModularAvatarMenuInstaller AttachModularAvatarInstaller(GameObject avatar, VRCExpressionsMenu menu, UserKey key = null, bool broadcastDefaultOn = false)
+        public static ModularAvatarMenuInstaller AttachModularAvatarInstaller(GameObject avatar, VRCExpressionsMenu menu, UserKey key = null)
         {
             Transform existing = avatar.transform.Find(InstallerObjectName);
             GameObject holder = existing != null ? existing.gameObject : new GameObject(InstallerObjectName);
@@ -103,7 +103,7 @@ namespace Shell.Protector
                     maParams = holder.AddComponent<ModularAvatarParameters>();
                 if (maParams.parameters == null)
                     maParams.parameters = new List<ParameterConfig>();
-                AddModularAvatarParameter(maParams.parameters, ParameterManager.GetBroadcastKeyName(key), broadcastDefaultOn ? 1f : 0f);
+                AddModularAvatarParameter(maParams.parameters, ParameterManager.GetBroadcastKeyName(key), 1f);
                 AddModularAvatarParameter(maParams.parameters, ParameterManager.GetBurstKeyName(key), 0f);
             }
 

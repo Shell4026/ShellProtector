@@ -30,7 +30,7 @@ namespace Shell.Protector
             using (timings.Measure("animations"))
                 AddKeyAnimations();
             if (settings.EnableBroadcastControl && !ParameterManager.IsOscMultiplexed(settings.SyncSize) && !request.MenuInstalled)
-                KeyBroadcastMenu.Install(Avatar, settings.UserKey, paths, writer, saveAsAsset: true, useModularAvatar: true, broadcastDefaultOn: settings.BroadcastDefaultOn);
+                KeyBroadcastMenu.Install(Avatar, settings.UserKey, paths, writer, saveAsAsset: true, useModularAvatar: true);
             using (timings.Measure("animations"))
                 ReplaceMaterialsInAnimations(clone);
             if (!request.DeferObfuscation)

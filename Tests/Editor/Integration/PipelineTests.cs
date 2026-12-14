@@ -690,7 +690,6 @@ namespace Shell.Protector.Tests.Integration
             Fixture fixture = CreateFixture("BroadcastMenu");
             SetSerializedField(fixture.Protector, "syncSize", 2);
             SetSerializedField(fixture.Protector, "enableBroadcastControl", true);
-            SetSerializedField(fixture.Protector, "broadcastDefaultOn", false);
             UserKey key = fixture.Protector.GetUserKey();
 
             GameObject encryptedAvatar = fixture.Protector.Encrypt(false);
@@ -698,8 +697,12 @@ namespace Shell.Protector.Tests.Integration
 
             ScriptableObject parameters = VrcExpressionParametersTestUtil.GetDescriptorParameters(encryptedAvatar.GetComponent<VRCAvatarDescriptor>());
             VrcExpressionParametersTestUtil.ParameterSnapshot[] snapshot = VrcExpressionParametersTestUtil.Read(parameters).ToArray();
-            Assert.That(snapshot.Single(p => p.Name == ParameterManager.GetBroadcastKeyName(key)).NetworkSynced, Is.False);
-            Assert.That(snapshot.Single(p => p.Name == ParameterManager.GetBurstKeyName(key)).NetworkSynced, Is.False);
+            var broadcast = snapshot.Single(p => p.Name == ParameterManager.GetBroadcastKeyName(key));
+            var burst = snapshot.Single(p => p.Name == ParameterManager.GetBurstKeyName(key));
+            Assert.That(broadcast.NetworkSynced, Is.False);
+            Assert.That(broadcast.DefaultValue, Is.EqualTo(1f));
+            Assert.That(burst.NetworkSynced, Is.False);
+            Assert.That(burst.DefaultValue, Is.EqualTo(0f));
 
             Transform menuObj = encryptedAvatar.transform.Find(KeyBroadcastMenu.InstallerObjectName);
             VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu rootMenu = null;
@@ -730,7 +733,6 @@ namespace Shell.Protector.Tests.Integration
             Fixture fixture = CreateFixture("NdmfBroadcastMenu");
             SetSerializedField(fixture.Protector, "syncSize", 2);
             SetSerializedField(fixture.Protector, "enableBroadcastControl", true);
-            SetSerializedField(fixture.Protector, "broadcastDefaultOn", false);
             UserKey key = fixture.Protector.GetUserKey();
 
             nadena.dev.ndmf.AvatarProcessor.ProcessAvatar(fixture.Avatar);

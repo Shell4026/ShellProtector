@@ -65,7 +65,6 @@ namespace Shell.Protector
         public VRCAvatarDescriptor Descriptor { get => descriptor; set => descriptor = value; }
         public int SyncSize { get => syncSize; set => syncSize = value; }
         public bool EnableBroadcastControl { get => enableBroadcastControl; set => enableBroadcastControl = value; }
-        public bool BroadcastDefaultOn { get => broadcastDefaultOn; set => broadcastDefaultOn = value; }
 
         [Serializable]
         public class MatOption
@@ -107,7 +106,6 @@ namespace Shell.Protector
         [SerializeField] int syncSize = 2;
         // Privacy lock and one-shot burst menu for sync speed 2 or 4.
         [SerializeField] bool enableBroadcastControl = true;
-        [SerializeField] bool broadcastDefaultOn = true;
         [FormerlySerializedAs("_deleteFolders")]
         [SerializeField] bool deleteFolders = true;
         [FormerlySerializedAs("bUseSmallMipTexture")]
@@ -295,7 +293,6 @@ namespace Shell.Protector
                 KeySize = KeySize,
                 SyncSize = syncSize,
                 EnableBroadcastControl = enableBroadcastControl && !ParameterManager.IsOscMultiplexed(syncSize),
-                BroadcastDefaultOn = broadcastDefaultOn,
                 DeleteFolders = deleteFolders,
                 UseSmallMipTexture = useSmallMipTexture,
                 PreserveMMD = preserveMmd,

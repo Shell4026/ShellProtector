@@ -39,7 +39,6 @@ namespace Shell.Protector
         SerializedProperty fallback;
         SerializedProperty syncSize;
         SerializedProperty enableBroadcastControl;
-        SerializedProperty broadcastDefaultOn;
         SerializedProperty deleteFolders;
         SerializedProperty bUseSmallMipTexture;
         SerializedProperty bPreserveMMD;
@@ -95,7 +94,6 @@ namespace Shell.Protector
             fallback = serializedObject.FindProperty("fallback");
             syncSize = serializedObject.FindProperty("syncSize");
             enableBroadcastControl = serializedObject.FindProperty("enableBroadcastControl");
-            broadcastDefaultOn = serializedObject.FindProperty("broadcastDefaultOn");
             deleteFolders = serializedObject.FindProperty("deleteFolders");
             bUseSmallMipTexture = serializedObject.FindProperty("useSmallMipTexture");
             bPreserveMMD = serializedObject.FindProperty("preserveMmd");
@@ -402,15 +400,6 @@ namespace Shell.Protector
                     Lang("Key broadcast control menu"),
                     Lang("Adds a VRC menu with a Key Broadcast toggle and a one-shot Sync Once button. Costs no extra sync bits."));
                 enableBroadcastControl.boolValue = EditorGUILayout.Toggle(broadcastLabel, enableBroadcastControl.boolValue);
-                if (syncSize.intValue >= 2 && enableBroadcastControl.boolValue)
-                {
-                    EditorGUI.indentLevel++;
-                    var defaultOnLabel = new GUIContent(
-                        Lang("Broadcast key on load"),
-                        Lang("When off, your own view stays unlocked while others only receive the key when you enable Key Broadcast or tap Sync Once."));
-                    broadcastDefaultOn.boolValue = EditorGUILayout.Toggle(defaultOnLabel, broadcastDefaultOn.boolValue);
-                    EditorGUI.indentLevel--;
-                }
             }
             if (syncSize.intValue < 2)
                 Hint(Lang("Key broadcast control requires sync speed 2 or higher."));

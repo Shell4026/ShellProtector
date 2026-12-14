@@ -60,21 +60,20 @@ namespace Shell.Protector.Tests.Unit
             Assert.That(names.Intersect(oscNames.Select(Obfuscated)), Is.Empty);
         }
 
-        [TestCase(false, 0f)]
-        [TestCase(true, 1f)]
-        public void AddBroadcastControlParameters_AddsLocalOnlyParametersForMultiSync(bool defaultOn, float expectedDefault)
+        [Test]
+        public void AddBroadcastControlParameters_AddsLocalOnlyParametersForMultiSync()
         {
             var parameters = (VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionParameters)
                 VrcExpressionParametersTestUtil.AddKeyParameter(CreateBaseParameters(), 12, 2, TestKeys.UserKey);
 
-            ParameterManager.AddBroadcastControlParameters(parameters, 2, TestKeys.UserKey, defaultOn);
+            ParameterManager.AddBroadcastControlParameters(parameters, 2, TestKeys.UserKey);
             VrcExpressionParametersTestUtil.ParameterSnapshot[] snapshot = VrcExpressionParametersTestUtil.Read(parameters).ToArray();
 
             var broadcast = snapshot.Single(p => p.Name == ParameterManager.GetBroadcastKeyName(TestKeys.UserKey));
             Assert.That(broadcast.Saved, Is.False);
             Assert.That(broadcast.NetworkSynced, Is.False);
             Assert.That(broadcast.ValueType, Is.EqualTo("Bool"));
-            Assert.That(broadcast.DefaultValue, Is.EqualTo(expectedDefault));
+            Assert.That(broadcast.DefaultValue, Is.EqualTo(1f));
 
             var burst = snapshot.Single(p => p.Name == ParameterManager.GetBurstKeyName(TestKeys.UserKey));
             Assert.That(burst.Saved, Is.False);
@@ -90,7 +89,7 @@ namespace Shell.Protector.Tests.Unit
                 VrcExpressionParametersTestUtil.AddKeyParameter(CreateBaseParameters(), 12, 1, TestKeys.UserKey);
             int before = VrcExpressionParametersTestUtil.Read(parameters).Count;
 
-            ParameterManager.AddBroadcastControlParameters(parameters, 1, TestKeys.UserKey, true);
+            ParameterManager.AddBroadcastControlParameters(parameters, 1, TestKeys.UserKey);
 
             Assert.That(VrcExpressionParametersTestUtil.Read(parameters).Count, Is.EqualTo(before));
         }

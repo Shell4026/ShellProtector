@@ -116,7 +116,7 @@ public static class ParameterManager
     }
 
     // Local-only parameters so privacy lock and one-shot burst cost zero sync bits.
-    public static void AddBroadcastControlParameters(VRCExpressionParameters vrcParameters, int syncSize, UserKey key, bool broadcastDefaultOn)
+    public static void AddBroadcastControlParameters(VRCExpressionParameters vrcParameters, int syncSize, UserKey key)
     {
         if (vrcParameters == null || IsOscMultiplexed(syncSize))
             return;
@@ -131,7 +131,7 @@ public static class ParameterManager
             saved = false,
             networkSynced = false,
             valueType = VRCExpressionParameters.ValueType.Bool,
-            defaultValue = broadcastDefaultOn ? 1.0f : 0.0f
+            defaultValue = 1.0f
         });
         AddIfMissing(list, new VRCExpressionParameters.Parameter
         {
