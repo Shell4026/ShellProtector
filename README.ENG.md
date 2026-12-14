@@ -103,6 +103,15 @@ Parameter cost in bits:
 
 The inspector shows how many bits are used and how many are free.
 
+### Key broadcast control menu
+
+Available at sync speed 2 or higher and on by default. It adds a `ShellProtector` submenu to the avatar's Expressions Menu so you can control when the key is sent to other players. It uses local-only parameters, costs no extra sync bits, and keeps your own view decrypted even while broadcasting is off.
+
+- **Key Broadcast**: Toggles continuous key broadcasting to others. Turn off **Broadcast key on load** in the inspector to start with it off when loading the avatar.
+- **Sync Once**: Sends the key once and immediately clears the synced parameters.
+
+![Key broadcast control menu](./Documentation~/key_broadcast_menu.png)
+
 ## Material advanced settings
 
 The **Material advanced settings** window lets you change these per material:
@@ -120,7 +129,7 @@ Viewers whose Safety settings disable shaders see a small fallback texture inste
 
 ### Material obfuscation (experimental)
 
-Works only with Poiyomi and is on by default. A locked Poiyomi shader bakes the values of the properties that aren't animated into its code, so the material's copies are never used, but a ripped material still shows every setting. With **Material obfuscation (experimental)** in the advanced options, the encrypted materials get those values reset to the shader defaults, and lose the values the shader doesn't have and Thry's tag that lists the enabled features. Values the shader still reads, such as the render settings and the properties marked as animated, are kept.
+Works only with Poiyomi and is on by default. A locked Poiyomi shader bakes the values of the properties that aren't animated into its code, so the material's copies are never used, but a ripped material still shows every setting. This option resets those values on encrypted materials to the shader defaults, and removes values the shader doesn't have along with Thry's tag listing the enabled features. Values the shader actually reads, such as render settings and properties marked as animated, are kept.
 
 ### Emission encryption
 
