@@ -29,8 +29,10 @@ namespace Shell.Protector
             }
             using (timings.Measure("animations"))
                 AddKeyAnimations();
-            if (settings.EnableBroadcastControl && !request.MenuInstalled)
-                KeyBroadcastMenu.Install(Avatar, settings.UserKey, paths, writer, saveAsAsset: true, useModularAvatar: true);
+            if (settings.EnableBroadcastControl && !ParameterManager.IsOscMultiplexed(settings.SyncSize) && !request.MenuInstalled)
+                KeyBroadcastMenu.Install(Avatar, settings.UserKey, paths, writer, saveAsAsset: true, useModularAvatar: true, broadcastDefaultOn: settings.BroadcastDefaultOn);
+            using (timings.Measure("animations"))
+                ReplaceMaterialsInAnimations(clone);
             if (!request.DeferObfuscation)
             {
                 using (timings.Measure("blendshapes"))
@@ -38,8 +40,6 @@ namespace Shell.Protector
                 using (timings.Measure("meshsecret"))
                     BindMeshSecrets();
             }
-            using (timings.Measure("animations"))
-                ReplaceMaterialsInAnimations(clone);
 
             Object.DestroyImmediate(Avatar.GetComponentInChildren<ShellProtector>(true));
         }

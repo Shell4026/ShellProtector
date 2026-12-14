@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System.Collections.Generic;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using VRC.SDK3.Avatars.Components;
@@ -62,7 +63,7 @@ namespace Shell.Protector
         }
 
         // Uses MA Menu Installer when Modular Avatar is present; falls back to appending to the descriptor's menu directly.
-        public static VRCExpressionsMenu Install(GameObject avatar, UserKey key, OutputPaths paths, AssetWriter writer, bool saveAsAsset, bool useModularAvatar)
+        public static VRCExpressionsMenu Install(GameObject avatar, UserKey key, OutputPaths paths, AssetWriter writer, bool saveAsAsset, bool useModularAvatar, bool broadcastDefaultOn = false)
         {
             if (avatar == null || key == null)
                 return null;
@@ -72,7 +73,7 @@ namespace Shell.Protector
 #if MODULAR
             if (useModularAvatar)
             {
-                AttachModularAvatarInstaller(avatar, menu);
+                AttachModularAvatarInstaller(avatar, menu, key, broadcastDefaultOn);
                 return menu;
             }
 #endif
@@ -81,7 +82,7 @@ namespace Shell.Protector
         }
 
 #if MODULAR
-        public static ModularAvatarMenuInstaller AttachModularAvatarInstaller(GameObject avatar, VRCExpressionsMenu menu)
+        public static ModularAvatarMenuInstaller AttachModularAvatarInstaller(GameObject avatar, VRCExpressionsMenu menu, UserKey key = null, bool broadcastDefaultOn = false)
         {
             Transform existing = avatar.transform.Find(InstallerObjectName);
             GameObject holder = existing != null ? existing.gameObject : new GameObject(InstallerObjectName);
@@ -92,7 +93,38 @@ namespace Shell.Protector
             if (installer == null)
                 installer = holder.AddComponent<ModularAvatarMenuInstaller>();
             installer.menuToAppend = menu;
+
+            // Register the local menu parameters with MA so FixupExpressionsMenuPass does not strip them
+            // before ShellProtector's Transforming pass adds key parameters.
+            if (key != null)
+            {
+                var maParams = holder.GetComponent<ModularAvatarParameters>();
+                if (maParams == null)
+                    maParams = holder.AddComponent<ModularAvatarParameters>();
+                if (maParams.parameters == null)
+                    maParams.parameters = new List<ParameterConfig>();
+                AddModularAvatarParameter(maParams.parameters, ParameterManager.GetBroadcastKeyName(key), broadcastDefaultOn ? 1f : 0f);
+                AddModularAvatarParameter(maParams.parameters, ParameterManager.GetBurstKeyName(key), 0f);
+            }
+
             return installer;
+        }
+
+        static void AddModularAvatarParameter(List<ParameterConfig> parameters, string name, float defaultValue)
+        {
+            if (parameters.Any(p => p.nameOrPrefix == name))
+                return;
+            parameters.Add(new ParameterConfig
+            {
+                nameOrPrefix = name,
+                remapTo = "",
+                internalParameter = false,
+                isPrefix = false,
+                syncType = ParameterSyncType.Bool,
+                localOnly = true,
+                saved = false,
+                defaultValue = defaultValue
+            });
         }
 #endif
 

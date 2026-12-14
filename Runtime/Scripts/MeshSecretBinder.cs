@@ -4,7 +4,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEngine;
+using VRC.SDK3.Avatars.Components;
+
+#if MODULAR
+using nadena.dev.modular_avatar.core;
+#endif
 
 namespace Shell.Protector
 {
@@ -101,11 +107,12 @@ namespace Shell.Protector
 
             var cloned = new Dictionary<Mesh, Mesh>();
             var bound = new HashSet<Mesh>();
+            HashSet<GameObject> animatedTargets = CollectAnimatedEncryptedTargets(avatar, encryptedMaterials, meshBindProperty);
             int updated = 0;
 
             foreach (SkinnedMeshRenderer renderer in avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
-                if (renderer.sharedMesh == null || !UsesAny(renderer.sharedMaterials, encryptedMaterials, meshBindProperty))
+                if (renderer.sharedMesh == null || (!UsesAny(renderer.sharedMaterials, encryptedMaterials, meshBindProperty) && !animatedTargets.Contains(renderer.gameObject)))
                     continue;
                 Mesh target = ResolveWritableMesh(renderer.sharedMesh, paths, writer, cloned, allowInMemoryInPlace);
                 if (target != renderer.sharedMesh)
@@ -122,7 +129,7 @@ namespace Shell.Protector
 
             foreach (MeshRenderer renderer in avatar.GetComponentsInChildren<MeshRenderer>(true))
             {
-                if (!UsesAny(renderer.sharedMaterials, encryptedMaterials, meshBindProperty))
+                if (!UsesAny(renderer.sharedMaterials, encryptedMaterials, meshBindProperty) && !animatedTargets.Contains(renderer.gameObject))
                     continue;
                 MeshFilter filter = renderer.GetComponent<MeshFilter>();
                 if (filter == null || filter.sharedMesh == null)
@@ -143,21 +150,89 @@ namespace Shell.Protector
             return updated;
         }
 
+        static bool IsEncryptedMaterial(Material m, HashSet<Material> targets, string meshBindProperty)
+        {
+            if (m == null)
+                return false;
+            if (targets != null && targets.Contains(m))
+                return true;
+            // Optimizers (e.g. AAO) clone materials between Transforming and PlatformFinish, breaking reference equality.
+            return !string.IsNullOrEmpty(meshBindProperty) && m.HasProperty(meshBindProperty) && m.GetFloat(meshBindProperty) > 0.5f;
+        }
+
         static bool UsesAny(Material[] materials, HashSet<Material> targets, string meshBindProperty)
         {
             if (materials == null)
                 return false;
             foreach (Material m in materials)
             {
-                if (m == null)
-                    continue;
-                if (targets != null && targets.Contains(m))
-                    return true;
-                // Optimizers (e.g. AAO) clone materials between Transforming and PlatformFinish, breaking reference equality.
-                if (!string.IsNullOrEmpty(meshBindProperty) && m.HasProperty(meshBindProperty) && m.GetFloat(meshBindProperty) > 0.5f)
+                if (IsEncryptedMaterial(m, targets, meshBindProperty))
                     return true;
             }
             return false;
+        }
+
+        // Meshes that only receive an encrypted material through an animation swap also need UV7.
+        static HashSet<GameObject> CollectAnimatedEncryptedTargets(GameObject avatar, HashSet<Material> targets, string meshBindProperty)
+        {
+            var result = new HashSet<GameObject>();
+            var clips = new HashSet<AnimationClip>();
+            var controllers = new HashSet<AnimatorController>();
+
+            var descriptor = avatar.GetComponent<VRCAvatarDescriptor>();
+            if (descriptor != null && descriptor.baseAnimationLayers != null)
+            {
+                foreach (var layer in descriptor.baseAnimationLayers)
+                {
+                    if (layer.animatorController is AnimatorController ac)
+                        controllers.Add(ac);
+                }
+            }
+#if MODULAR
+            foreach (var merge in avatar.GetComponentsInChildren<ModularAvatarMergeAnimator>(true))
+            {
+                if (merge.animator is AnimatorController ac)
+                    controllers.Add(ac);
+            }
+#endif
+            foreach (AnimatorController controller in controllers)
+            {
+                if (controller == null || controller.animationClips == null)
+                    continue;
+                foreach (AnimationClip clip in controller.animationClips)
+                {
+                    if (clip != null)
+                        clips.Add(clip);
+                }
+            }
+
+            foreach (AnimationClip clip in clips)
+            {
+                foreach (EditorCurveBinding binding in AnimationUtility.GetObjectReferenceCurveBindings(clip))
+                {
+                    if (!typeof(Renderer).IsAssignableFrom(binding.type) || !binding.propertyName.StartsWith("m_Materials.Array.data[", StringComparison.Ordinal))
+                        continue;
+                    ObjectReferenceKeyframe[] keys = AnimationUtility.GetObjectReferenceCurve(clip, binding);
+                    if (keys == null)
+                        continue;
+                    bool swapsEncrypted = false;
+                    for (int i = 0; i < keys.Length; ++i)
+                    {
+                        if (keys[i].value is Material m && IsEncryptedMaterial(m, targets, meshBindProperty))
+                        {
+                            swapsEncrypted = true;
+                            break;
+                        }
+                    }
+                    if (!swapsEncrypted)
+                        continue;
+                    Transform targetTransform = string.IsNullOrEmpty(binding.path) ? avatar.transform : avatar.transform.Find(binding.path);
+                    if (targetTransform != null)
+                        result.Add(targetTransform.gameObject);
+                }
+            }
+
+            return result;
         }
 
         static Mesh ResolveWritableMesh(Mesh source, OutputPaths paths, AssetWriter writer, Dictionary<Mesh, Mesh> cloned, bool allowInMemoryInPlace)

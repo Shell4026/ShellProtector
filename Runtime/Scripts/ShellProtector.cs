@@ -104,10 +104,10 @@ namespace Shell.Protector
         [FormerlySerializedAs("_algorithm")]
         [SerializeField] int algorithm = 1;
         [FormerlySerializedAs("_syncSize")]
-        [SerializeField] int syncSize = 1;
+        [SerializeField] int syncSize = 2;
         // Privacy lock and one-shot burst menu for sync speed 2 or 4.
-        [SerializeField] bool enableBroadcastControl = false;
-        [SerializeField] bool broadcastDefaultOn = false;
+        [SerializeField] bool enableBroadcastControl = true;
+        [SerializeField] bool broadcastDefaultOn = true;
         [FormerlySerializedAs("_deleteFolders")]
         [SerializeField] bool deleteFolders = true;
         [FormerlySerializedAs("bUseSmallMipTexture")]

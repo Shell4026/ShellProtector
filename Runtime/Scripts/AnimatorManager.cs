@@ -518,6 +518,7 @@ namespace Shell.Protector
             {
                 // Keep sync_lock on while idle so remote players keep latched keys while late joiners only see zeros.
                 var idleDriver = idle.AddStateMachineBehaviour<VRCAvatarParameterDriver>();
+                idleDriver.localOnly = true;
                 idleDriver.parameters.Add(new VRC_AvatarParameterDriver.Parameter
                 {
                     type = VRC_AvatarParameterDriver.ChangeType.Set,
@@ -623,6 +624,7 @@ namespace Shell.Protector
                         AddSyncEnabledCondition(exit);
 
                         var clearLockDriver = clearLock.AddStateMachineBehaviour<VRCAvatarParameterDriver>();
+                        clearLockDriver.localOnly = true;
                         clearLockDriver.parameters.Add(new VRC_AvatarParameterDriver.Parameter
                         {
                             type = VRC_AvatarParameterDriver.ChangeType.Set,
@@ -631,6 +633,7 @@ namespace Shell.Protector
                         });
 
                         var clearValuesDriver = clearValues.AddStateMachineBehaviour<VRCAvatarParameterDriver>();
+                        clearValuesDriver.localOnly = true;
                         for (var i = 0; i < syncSize; i++)
                         {
                             clearValuesDriver.parameters.Add(new VRC_AvatarParameterDriver.Parameter
@@ -660,8 +663,11 @@ namespace Shell.Protector
                 }
 
                 var lockDriver = lockState.AddStateMachineBehaviour<VRCAvatarParameterDriver>();
+                lockDriver.localOnly = true;
                 var syncDriver = syncState.AddStateMachineBehaviour<VRCAvatarParameterDriver>();
+                syncDriver.localOnly = true;
                 var unlockDriver = unlockState.AddStateMachineBehaviour<VRCAvatarParameterDriver>();
+                unlockDriver.localOnly = true;
 
                 lockDriver.parameters.Add(new VRC_AvatarParameterDriver.Parameter
                 {
@@ -748,6 +754,7 @@ namespace Shell.Protector
                 var localWait = layer.stateMachine.AddState(key.ObfuscateParameter("demux_lw"));
 
                 var driver = localCopy.AddStateMachineBehaviour<VRCAvatarParameterDriver>();
+                driver.localOnly = true;
                 for (var i = 0; i < keyLength; ++i)
                 {
                     driver.parameters.Add(new VRC_AvatarParameterDriver.Parameter

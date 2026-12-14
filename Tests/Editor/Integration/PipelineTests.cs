@@ -709,6 +709,8 @@ namespace Shell.Protector.Tests.Integration
                 Assert.That(installer, Is.Not.Null);
                 rootMenu = new SerializedObject(installer).FindProperty("menuToAppend").objectReferenceValue
                     as VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu;
+                Assert.That(menuObj.GetComponent("ModularAvatarParameters"), Is.Not.Null,
+                    "ModularAvatarParameters must be attached so MA FixupExpressionsMenuPass preserves menu parameters.");
             }
             else
             {
@@ -720,6 +722,81 @@ namespace Shell.Protector.Tests.Integration
             Assert.That(subMenuControl.subMenu, Is.Not.Null);
             Assert.That(subMenuControl.subMenu.controls.Select(c => c.parameter.name),
                 Is.EqualTo(new[] { ParameterManager.GetBroadcastKeyName(key), ParameterManager.GetBurstKeyName(key) }));
+        }
+
+        [Test]
+        public void NdmfBuild_WithBroadcastControl_PreservesMenuParameterNames()
+        {
+            Fixture fixture = CreateFixture("NdmfBroadcastMenu");
+            SetSerializedField(fixture.Protector, "syncSize", 2);
+            SetSerializedField(fixture.Protector, "enableBroadcastControl", true);
+            SetSerializedField(fixture.Protector, "broadcastDefaultOn", false);
+            UserKey key = fixture.Protector.GetUserKey();
+
+            nadena.dev.ndmf.AvatarProcessor.ProcessAvatar(fixture.Avatar);
+            try
+            {
+                var descriptor = fixture.Avatar.GetComponent<VRCAvatarDescriptor>();
+                Assert.That(descriptor.expressionsMenu, Is.Not.Null);
+                var subMenuControl = descriptor.expressionsMenu.controls.FirstOrDefault(c => c.name == KeyBroadcastMenu.RootControlName);
+                Assert.That(subMenuControl, Is.Not.Null, "ShellProtector submenu should be installed by MA.");
+                Assert.That(subMenuControl.subMenu, Is.Not.Null);
+                Assert.That(subMenuControl.subMenu.controls.Select(c => c.parameter.name),
+                    Is.EqualTo(new[] { ParameterManager.GetBroadcastKeyName(key), ParameterManager.GetBurstKeyName(key) }),
+                    "MA FixupExpressionsMenuPass must not wipe broadcast/burst parameter names.");
+
+                VrcExpressionParametersTestUtil.ParameterSnapshot[] snapshot = VrcExpressionParametersTestUtil.Read(descriptor.expressionParameters).ToArray();
+                Assert.That(snapshot.Count(p => p.Name == ParameterManager.GetBroadcastKeyName(key)), Is.EqualTo(1));
+                Assert.That(snapshot.Count(p => p.Name == ParameterManager.GetBurstKeyName(key)), Is.EqualTo(1));
+                Assert.That(snapshot.Single(p => p.Name == ParameterManager.GetBroadcastKeyName(key)).NetworkSynced, Is.False);
+                Assert.That(snapshot.Single(p => p.Name == ParameterManager.GetBurstKeyName(key)).NetworkSynced, Is.False);
+
+                AnimatorController fx = descriptor.baseAnimationLayers[4].animatorController as AnimatorController;
+                Assert.That(fx, Is.Not.Null);
+                AnimatorControllerLayer muxLayer = fx.layers.Single(l => l.name == AnimatorManager.GetMuxLayerName(key));
+                foreach (var state in muxLayer.stateMachine.states)
+                {
+                    foreach (var driver in state.state.behaviours.OfType<VRCAvatarParameterDriver>())
+                        Assert.That(driver.localOnly, Is.True, "Mux driver in " + state.state.name + " must be localOnly so remote players do not clobber synced keys.");
+                }
+            }
+            finally
+            {
+                nadena.dev.ndmf.AvatarProcessor.CleanTemporaryAssets();
+            }
+        }
+
+        [Test]
+        public void DeferredPass_BindsUv7SecretOnAnimationMaterialSwapTargetMesh()
+        {
+            Fixture fixture = CreateFixture("DeferredSwapTarget");
+            var extraGo = new GameObject("SwapOnly");
+            extraGo.transform.SetParent(fixture.Avatar.transform, false);
+            var extraRenderer = extraGo.AddComponent<SkinnedMeshRenderer>();
+            Mesh extraMesh = TestAssetScope.CreateBlendShapeQuadMesh();
+            string extraMeshPath = TestAssetScope.CreateAsset(extraMesh, "DeferredSwapTarget/swap_mesh.asset");
+            extraRenderer.sharedMesh = AssetDatabase.LoadAssetAtPath<Mesh>(extraMeshPath);
+            Material plainMat = new Material(Shader.Find("Standard"));
+            sceneObjects.Add(plainMat);
+            extraRenderer.sharedMaterial = plainMat;
+
+            var swapClip = new AnimationClip { name = "SwapToEncrypted" };
+            AnimationUtility.SetObjectReferenceCurve(
+                swapClip,
+                EditorCurveBinding.PPtrCurve("SwapOnly", typeof(SkinnedMeshRenderer), "m_Materials.Array.data[0]"),
+                new[] { new ObjectReferenceKeyframe { time = 0f, value = fixture.Material } });
+            string swapClipPath = TestAssetScope.CreateAsset(swapClip, "DeferredSwapTarget/swap_clip.anim");
+            swapClip = AssetDatabase.LoadAssetAtPath<AnimationClip>(swapClipPath);
+            AnimatorController fx = Pipeline.GetFx(fixture.Avatar);
+            fx.AddLayer("SwapLayer");
+            fx.layers[fx.layers.Length - 1].stateMachine.AddState("Swap").motion = swapClip;
+
+            DeferredPass deferred = fixture.Protector.EncryptWithoutObfuscation();
+            Assert.That(deferred, Is.Not.Null);
+            deferred.Run(fixture.Avatar);
+
+            Assert.That(MeshSecretBinder.ReadFromMesh(extraRenderer.sharedMesh), Is.Not.EqualTo(0u),
+                "A mesh that only receives an encrypted material via animation swap must still receive the UV7 secret.");
         }
 
         [Test]

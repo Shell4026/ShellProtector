@@ -37,7 +37,7 @@ public class NdmfPlugin : Plugin<NdmfPlugin>
                     return;
 
                 shellProtector.EnsureParameterSalt();
-                KeyBroadcastMenu.Install(ctx.AvatarRootObject, shellProtector.GetUserKey(), null, null, saveAsAsset: false, useModularAvatar: true);
+                KeyBroadcastMenu.Install(ctx.AvatarRootObject, shellProtector.GetUserKey(), null, null, saveAsAsset: false, useModularAvatar: true, broadcastDefaultOn: shellProtector.BroadcastDefaultOn);
                 ctx.GetState<BuildState>().MenuInstalled = true;
             });
 
