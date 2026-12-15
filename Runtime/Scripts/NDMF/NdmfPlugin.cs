@@ -57,6 +57,15 @@ public class NdmfPlugin : Plugin<NdmfPlugin>
                 }
             });
 
+        // Rewrites material swaps and resting-state materials that VRCFury added between Transforming and Optimizing,
+        // before Avatar Optimizer clones or strips materials and parses the FX.
+        InPhase(BuildPhase.Optimizing).
+            BeforePlugin("com.anatawa12.avatar-optimizer").
+            Run("Rewriting post-VRCFury material swaps", ctx =>
+            {
+                ctx.GetState<BuildState>().Deferred?.RunMaterialRewrites(ctx.AvatarRootObject, OriginalOf);
+            });
+
         // Runs in PlatformFinish so every optimizer and name-based validator (such as FermataFT's output validation)
         // finishes before blendshapes are renamed, and after VRChatPasses (CheckMipStreamingPass) so
         // VirtualControllerContext doesn't reopen afterwards and overwrite the obfuscated FX clips.
@@ -68,7 +77,7 @@ public class NdmfPlugin : Plugin<NdmfPlugin>
             AfterPlugin("nadena.dev.ndmf.VRChat.VRChatPasses").
             Run("Obfuscating blendshapes and rewriting material swaps", ctx =>
             {
-                ctx.GetState<BuildState>().Deferred?.Run(ctx.AvatarRootObject);
+                ctx.GetState<BuildState>().Deferred?.Run(ctx.AvatarRootObject, OriginalOf);
             });
     }
 

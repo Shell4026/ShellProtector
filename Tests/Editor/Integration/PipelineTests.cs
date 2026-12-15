@@ -869,6 +869,7 @@ namespace Shell.Protector.Tests.Integration
                 isDefault = false,
                 animatorController = fx
             };
+            descriptor.specialAnimationLayers = new VRCAvatarDescriptor.CustomAnimLayer[0];
 
             ShellProtector protector = avatar.AddComponent<ShellProtector>();
             protector.Descriptor = descriptor;

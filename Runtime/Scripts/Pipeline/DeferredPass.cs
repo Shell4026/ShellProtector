@@ -1,12 +1,12 @@
 #if UNITY_EDITOR
+using System;
 using System.Linq;
 using UnityEngine;
 
 namespace Shell.Protector
 {
-    // What the NDMF build's Transforming pass leaves for its PlatformFinish pass (NdmfPlugin, Pipeline.RunDeferredPass).
-    // That pass runs after VRCFury, whose toggles swap in the original materials, and after the tools that patch,
-    // optimize or validate blendshapes by their original names (FermataFT, Avatar Optimizer).
+    // What the NDMF build's Transforming pass leaves for Optimizing (after VRCFury, before AAO) and PlatformFinish
+    // (after optimizers and tools that validate blendshapes by their original names).
     public sealed class DeferredPass
     {
         readonly BuildSettings settings;
@@ -22,7 +22,12 @@ namespace Shell.Protector
             rendererNames = settings.ObfuscationRenderers.Select(r => r.name).ToArray();
         }
 
-        public void Run(GameObject avatar)
+        public void RunMaterialRewrites(GameObject avatar, Func<Material, Material> originalOf = null)
+        {
+            Pipeline.RunDeferredMaterialRewrites(avatar, settings, result, originalOf);
+        }
+
+        public void Run(GameObject avatar, Func<Material, Material> originalOf = null)
         {
             // Avatar Optimizer's automatic mesh merging replaces the renderers it merges, and their blendshapes would
             // silently keep their names.
@@ -31,7 +36,7 @@ namespace Shell.Protector
                 if (settings.ObfuscationRenderers[i] == null)
                     Debug.LogWarningFormat("[ShellProtector] {0} was removed during the build before its blendshapes were obfuscated, so they keep their names. If Avatar Optimizer merged it, exclude it in Trace and Optimize.", rendererNames[i]);
             }
-            Pipeline.RunDeferredPass(avatar, settings, result);
+            Pipeline.RunDeferredPass(avatar, settings, result, originalOf);
         }
     }
 }

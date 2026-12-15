@@ -28,11 +28,14 @@ namespace Shell.Protector
                 }
             }
             using (timings.Measure("animations"))
+            {
+                ReplaceMaterialsInAnimations(clone);
+                RewriteVrcFuryComponents();
+                CollectAnimatedSwapTargets();
                 AddKeyAnimations();
+            }
             if (settings.EnableBroadcastControl && !ParameterManager.IsOscMultiplexed(settings.SyncSize) && !request.MenuInstalled)
                 KeyBroadcastMenu.Install(Avatar, settings.UserKey, paths, writer, saveAsAsset: true, useModularAvatar: true);
-            using (timings.Measure("animations"))
-                ReplaceMaterialsInAnimations(clone);
             if (!request.DeferObfuscation)
             {
                 using (timings.Measure("blendshapes"))
@@ -47,18 +50,28 @@ namespace Shell.Protector
         public static AnimatorController GetFx(GameObject avatar, int playableLayer = 4)
         {
             var av3 = avatar.GetComponent<VRCAvatarDescriptor>();
-            if (av3 == null)
+            if (av3 == null || av3.baseAnimationLayers == null)
+                return null;
+            if (playableLayer == 4)
+            {
+                for (int i = 0; i < av3.baseAnimationLayers.Length; ++i)
+                {
+                    if (av3.baseAnimationLayers[i].type == VRCAvatarDescriptor.AnimLayerType.FX)
+                        return av3.baseAnimationLayers[i].animatorController as AnimatorController;
+                }
+            }
+            if (playableLayer < 0 || playableLayer >= av3.baseAnimationLayers.Length)
                 return null;
             return av3.baseAnimationLayers[playableLayer].animatorController as AnimatorController;
         }
 
-        void ReplaceMaterials()
+        void ReplaceMaterials(System.Func<Material, Material> originalOf = null)
         {
-            ReplaceRendererMaterials(Avatar.GetComponentsInChildren<MeshRenderer>(true));
-            ReplaceRendererMaterials(Avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true));
+            ReplaceRendererMaterials(Avatar.GetComponentsInChildren<MeshRenderer>(true), originalOf);
+            ReplaceRendererMaterials(Avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true), originalOf);
         }
 
-        void ReplaceRendererMaterials<T>(IEnumerable<T> renderers) where T : Renderer
+        void ReplaceRendererMaterials<T>(IEnumerable<T> renderers, System.Func<Material, Material> originalOf) where T : Renderer
         {
             foreach (T renderer in renderers)
             {
@@ -69,8 +82,8 @@ namespace Shell.Protector
                 bool changed = false;
                 for (int i = 0; i < materials.Length; ++i)
                 {
-                    Material material = materials[i];
-                    if (material == null || !Result.encryptedMaterials.TryGetValue(material, out Material encrypted))
+                    Material encrypted = ResolveEncryptedMaterial(materials[i], originalOf);
+                    if (encrypted == null)
                         continue;
 
                     materials[i] = encrypted;
@@ -81,6 +94,22 @@ namespace Shell.Protector
                 if (changed)
                     renderer.sharedMaterials = materials;
             }
+        }
+
+        Material ResolveEncryptedMaterial(Material material, System.Func<Material, Material> originalOf)
+        {
+            if (material == null)
+                return null;
+            if (Result.encryptedMaterials.TryGetValue(material, out Material encrypted))
+                return encrypted;
+            if (originalOf != null)
+            {
+                // Optimizers (such as AAO) clone materials and register the replacement in NDMF's ObjectRegistry.
+                Material original = originalOf(material);
+                if (original != null && original != material && Result.encryptedMaterials.TryGetValue(original, out encrypted))
+                    return encrypted;
+            }
+            return null;
         }
 
         // The encrypted materials are changed in place, because material swaps in animations point at them.
@@ -245,16 +274,93 @@ namespace Shell.Protector
 
             string animationDir = writer.ResolveFolderPath(paths.Folders.AnimGuid);
             ShaderObfuscation obfuscation = LilToonShaders.GetObfuscation();
-            AnimatorManager.CreateKeyAnimations(OutputPaths.Combine(settings.RuntimeDir, "Animations"), paths, writer, Result.meshes.ToArray(), settings.UserKey, obfuscation);
+            GameObject[] targets = Result.meshes.Where(m => m != null).ToArray();
+            AnimatorManager.CreateKeyAnimations(OutputPaths.Combine(settings.RuntimeDir, "Animations"), paths, writer, targets, settings.UserKey, obfuscation);
             AnimatorManager.AddKeyLayer(fx, animationDir, settings.KeySize, settings.SyncSize, 3.0f, settings.UserKey, settings.EnableBroadcastControl, obfuscation.DecoyKeyCount);
+            Result.keyAnimatedMeshes.UnionWith(targets);
         }
 
-        // Runs after the tools that add material swaps (VRCFury) or patch blendshapes by their original names.
-        public static void RunDeferredPass(GameObject avatar, BuildSettings settings, BuildResult result)
+        void CollectAnimatedSwapTargets()
+        {
+            if (Result.encryptedMaterials.Count == 0)
+                return;
+            string meshBindProperty = LilToonShaders.GetObfuscation().MeshBind;
+            HashSet<GameObject> animated = MeshSecretBinder.CollectAnimatedEncryptedTargets(
+                Avatar, new HashSet<Material>(Result.encryptedMaterials.Values), meshBindProperty);
+            Result.meshes.UnionWith(animated);
+        }
+
+        void SyncKeyAnimations()
+        {
+            if (Result.encryptedMaterials.Count == 0)
+                return;
+            CollectAnimatedSwapTargets();
+            GameObject[] added = Result.meshes.Where(m => m != null && !Result.keyAnimatedMeshes.Contains(m)).ToArray();
+            if (added.Length == 0)
+                return;
+
+            AnimatorController fx = GetFx(Avatar);
+            if (fx == null)
+                return;
+
+            AnimatorManager.AddKeyCurvesToController(
+                fx, Avatar, added, settings.KeySize, settings.UserKey, LilToonShaders.GetObfuscation(),
+                clip => Result.clipCopies.GetWritable(clip, "_encrypted", paths));
+            Result.clipCopies.SaveAll(paths, writer);
+            Result.keyAnimatedMeshes.UnionWith(added);
+        }
+
+        void RewriteVrcFuryComponents()
+        {
+            if (Result.encryptedMaterials.Count == 0 && Result.processedTextures.Count == 0)
+                return;
+            var encryptedValues = new HashSet<Material>(Result.encryptedMaterials.Values);
+            VrcFuryRewriter.Rewrite(
+                Avatar,
+                material => ResolveAnimatedMaterial(material, null),
+                material => material != null && encryptedValues.Contains(material),
+                clip => Result.clipCopies.GetWritable(clip, "_encrypted", paths),
+                () => Result.clipCopies.SaveAll(paths, writer),
+                paths,
+                writer,
+                Result.meshes);
+        }
+
+        // Runs after VRCFury and before Avatar Optimizer so AAO sees the encrypted materials and key targets.
+        public static void RunDeferredMaterialRewrites(GameObject avatar, BuildSettings settings, BuildResult result, System.Func<Material, Material> originalOf = null)
         {
             var pipeline = new Pipeline(new BuildRequest(avatar, false), settings, result);
+            using (pipeline.timings.Measure("avatar"))
+            {
+                pipeline.EnsureOutputs();
+                pipeline.ReplaceMaterials(originalOf);
+                pipeline.ReplaceProtectedTextures();
+            }
             using (pipeline.timings.Measure("animations"))
-                pipeline.ReplaceMaterialsInAnimations(true);
+            {
+                pipeline.ReplaceMaterialsInAnimations(true, originalOf);
+                pipeline.SyncKeyAnimations();
+            }
+            using (pipeline.timings.Measure("save"))
+                AssetDatabase.SaveAssets();
+            Debug.LogFormat("[ShellProtector] Deferred material pass {0}: {1}", avatar.name, pipeline.timings);
+        }
+
+        // Runs after optimizers and tools that validate blendshapes by their original names.
+        public static void RunDeferredPass(GameObject avatar, BuildSettings settings, BuildResult result, System.Func<Material, Material> originalOf = null)
+        {
+            var pipeline = new Pipeline(new BuildRequest(avatar, false), settings, result);
+            using (pipeline.timings.Measure("avatar"))
+            {
+                pipeline.EnsureOutputs();
+                pipeline.ReplaceMaterials(originalOf);
+                pipeline.ReplaceProtectedTextures();
+            }
+            using (pipeline.timings.Measure("animations"))
+            {
+                pipeline.ReplaceMaterialsInAnimations(true, originalOf);
+                pipeline.SyncKeyAnimations();
+            }
             using (pipeline.timings.Measure("blendshapes"))
                 pipeline.ObfuscateBlendShapes(false);
             using (pipeline.timings.Measure("meshsecret"))
@@ -270,7 +376,7 @@ namespace Shell.Protector
                 return;
             EnsureOutputs();
             string meshBindProperty = LilToonShaders.GetObfuscation().MeshBind;
-            int updated = MeshSecretBinder.BindAvatarMeshes(Avatar, new HashSet<Material>(Result.encryptedMaterials.Values), Result.meshSecret, paths, writer, meshBindProperty, !request.Clone);
+            int updated = MeshSecretBinder.BindAvatarMeshes(Avatar, new HashSet<Material>(Result.encryptedMaterials.Values), Result.meshSecret, paths, writer, meshBindProperty, !request.Clone, Result.meshes);
             Debug.LogFormat("[ShellProtector] Bound UV7 mesh secret to {0} mesh(es).", updated);
         }
 
@@ -391,13 +497,24 @@ namespace Shell.Protector
 
         // With copyClips a clip is copied before it changes: the manual copy shares the original's clips, and the deferred
         // pass also sees the user's own clips that VRCFury puts back.
-        void ReplaceMaterialsInAnimations(bool copyClips)
+        void ReplaceMaterialsInAnimations(bool copyClips, System.Func<Material, Material> originalOf = null)
         {
             EnsureOutputs();
             if (Result.encryptedMaterials.Count == 0 && Result.processedTextures.Count == 0)
                 return;
 
-            var controllers = new List<AnimatorController> { GetFx(Avatar) };
+            var controllers = new List<AnimatorController>();
+            var descriptor = Avatar.GetComponent<VRCAvatarDescriptor>();
+            if (descriptor != null)
+            {
+                var layers = (descriptor.baseAnimationLayers ?? System.Array.Empty<VRCAvatarDescriptor.CustomAnimLayer>())
+                    .Concat(descriptor.specialAnimationLayers ?? System.Array.Empty<VRCAvatarDescriptor.CustomAnimLayer>());
+                foreach (var layer in layers)
+                {
+                    if (layer.animatorController is AnimatorController ac)
+                        controllers.Add(ac);
+                }
+            }
 #if MODULAR
             if (request.Clone)
             {
@@ -408,13 +525,14 @@ namespace Shell.Protector
             System.Func<AnimationClip, AnimationClip> getWritable = clip => clip;
             if (copyClips)
                 getWritable = clip => Result.clipCopies.GetWritable(clip, "_encrypted", paths);
-            AnimatorManager.ReplaceMaterials(controllers, ResolveAnimatedMaterial, getWritable);
+            AnimatorManager.ReplaceMaterials(controllers, material => ResolveAnimatedMaterial(material, originalOf), getWritable);
             Result.clipCopies.SaveAll(paths, writer);
         }
 
-        Material ResolveAnimatedMaterial(Material material)
+        Material ResolveAnimatedMaterial(Material material, System.Func<Material, Material> originalOf)
         {
-            if (Result.encryptedMaterials.TryGetValue(material, out Material encrypted))
+            Material encrypted = ResolveEncryptedMaterial(material, originalOf);
+            if (encrypted != null)
                 material = encrypted;
             return GetFallbackMaterial(material) ?? material;
         }

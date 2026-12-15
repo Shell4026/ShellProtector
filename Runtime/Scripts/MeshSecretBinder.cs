@@ -98,7 +98,7 @@ namespace Shell.Protector
 
         // Writes UV7 onto every mesh using an encrypted material. Meshes already owned by this build's Mesh output folder
         // or in-memory NDMF/optimizer meshes are updated in place; original project meshes are cloned so source assets stay untouched.
-        public static int BindAvatarMeshes(GameObject avatar, HashSet<Material> encryptedMaterials, uint secret, OutputPaths paths, AssetWriter writer, string meshBindProperty = null, bool allowInMemoryInPlace = false)
+        public static int BindAvatarMeshes(GameObject avatar, HashSet<Material> encryptedMaterials, uint secret, OutputPaths paths, AssetWriter writer, string meshBindProperty = null, bool allowInMemoryInPlace = false, IEnumerable<GameObject> extraTargets = null)
         {
             if (secret == 0u || avatar == null)
                 return 0;
@@ -108,6 +108,8 @@ namespace Shell.Protector
             var cloned = new Dictionary<Mesh, Mesh>();
             var bound = new HashSet<Mesh>();
             HashSet<GameObject> animatedTargets = CollectAnimatedEncryptedTargets(avatar, encryptedMaterials, meshBindProperty);
+            if (extraTargets != null)
+                animatedTargets.UnionWith(extraTargets);
             int updated = 0;
 
             foreach (SkinnedMeshRenderer renderer in avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true))
@@ -172,17 +174,19 @@ namespace Shell.Protector
             return false;
         }
 
-        // Meshes that only receive an encrypted material through an animation swap also need UV7.
-        static HashSet<GameObject> CollectAnimatedEncryptedTargets(GameObject avatar, HashSet<Material> targets, string meshBindProperty)
+        // Meshes that only receive an encrypted material through an animation swap also need UV7 and key animations.
+        internal static HashSet<GameObject> CollectAnimatedEncryptedTargets(GameObject avatar, HashSet<Material> targets, string meshBindProperty)
         {
             var result = new HashSet<GameObject>();
             var clips = new HashSet<AnimationClip>();
             var controllers = new HashSet<AnimatorController>();
 
             var descriptor = avatar.GetComponent<VRCAvatarDescriptor>();
-            if (descriptor != null && descriptor.baseAnimationLayers != null)
+            if (descriptor != null)
             {
-                foreach (var layer in descriptor.baseAnimationLayers)
+                var layers = (descriptor.baseAnimationLayers ?? Array.Empty<VRCAvatarDescriptor.CustomAnimLayer>())
+                    .Concat(descriptor.specialAnimationLayers ?? Array.Empty<VRCAvatarDescriptor.CustomAnimLayer>());
+                foreach (var layer in layers)
                 {
                     if (layer.animatorController is AnimatorController ac)
                         controllers.Add(ac);
@@ -196,15 +200,7 @@ namespace Shell.Protector
             }
 #endif
             foreach (AnimatorController controller in controllers)
-            {
-                if (controller == null || controller.animationClips == null)
-                    continue;
-                foreach (AnimationClip clip in controller.animationClips)
-                {
-                    if (clip != null)
-                        clips.Add(clip);
-                }
-            }
+                clips.UnionWith(AnimatorManager.CollectClips(controller));
 
             foreach (AnimationClip clip in clips)
             {

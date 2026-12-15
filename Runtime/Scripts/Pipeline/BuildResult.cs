@@ -64,6 +64,7 @@ namespace Shell.Protector
         // Per-build 32-bit secret written into mesh UV7 and mixed into the encryption key (0 disables mesh binding).
         public uint meshSecret { get; set; }
         public HashSet<GameObject> meshes { get; } = new HashSet<GameObject>();
+        public HashSet<GameObject> keyAnimatedMeshes { get; } = new HashSet<GameObject>();
         public Dictionary<Material, Material> encryptedMaterials { get; } = new Dictionary<Material, Material>();
         public Dictionary<Texture2D, ProcessedTexture> processedTextures { get; } = new Dictionary<Texture2D, ProcessedTexture>();
         // Extra encryptions of a processed texture for materials whose shaders bake other secrets, such as a lilToon and

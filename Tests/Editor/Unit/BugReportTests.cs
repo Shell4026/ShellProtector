@@ -29,12 +29,17 @@ namespace Shell.Protector.Tests.Unit
             int optimizing = Array.IndexOf(lines, "Optimizing:");
             int platformFinish = Array.IndexOf(lines, "PlatformFinish:");
             int encrypt = Array.FindIndex(lines, l => l.Contains("NdmfPlugin (ShellProtector): Encrypting2"));
+            int postVrcFury = Array.FindIndex(lines, l => l.Contains("NdmfPlugin (ShellProtector): Rewriting post-VRCFury material swaps"));
+            int aao = optimizing >= 0 ? Array.FindIndex(lines, optimizing, l => l.Contains("com.anatawa12.avatar-optimizer")) : -1;
             int obfuscate = Array.FindIndex(lines, l => l.Contains("NdmfPlugin (ShellProtector): Obfuscating blendshapes"));
             int mipStreaming = Array.FindIndex(lines, l => l.Contains("CheckMipStreamingPass"));
             Assert.That(transforming, Is.GreaterThanOrEqualTo(0));
             Assert.That(encrypt, Is.GreaterThan(transforming));
             Assert.That(optimizing, Is.GreaterThan(encrypt));
-            Assert.That(platformFinish, Is.GreaterThan(optimizing));
+            Assert.That(postVrcFury, Is.GreaterThan(optimizing));
+            if (aao >= 0)
+                Assert.That(postVrcFury, Is.LessThan(aao));
+            Assert.That(platformFinish, Is.GreaterThan(postVrcFury));
             Assert.That(obfuscate, Is.GreaterThan(platformFinish));
             if (mipStreaming >= 0)
                 Assert.That(obfuscate, Is.GreaterThan(mipStreaming));

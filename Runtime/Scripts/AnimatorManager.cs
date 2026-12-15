@@ -192,16 +192,84 @@ namespace Shell.Protector
             writer.CreateAssetInFolder(clip, paths.Folders.AnimGuid, fileName);
         }
 
-        static void AddKeyCurve(AnimationClip clip, GameObject obj, string propertyName, bool secondKeyClip, bool invert, int bias)
+        static void AddKeyCurve(AnimationClip clip, GameObject obj, string propertyName, bool secondKeyClip, bool invert, int bias, Transform avatarRoot = null)
         {
+            if (obj == null)
+                return;
+            System.Type rendererType = obj.GetComponent<SkinnedMeshRenderer>() != null
+                ? typeof(SkinnedMeshRenderer)
+                : obj.GetComponent<MeshRenderer>() != null ? typeof(MeshRenderer) : null;
+            if (rendererType == null)
+                return;
+
             var binding = new EditorCurveBinding
             {
-                path = GetAnimationPath(obj.transform),
+                path = avatarRoot != null ? AnimationUtility.CalculateTransformPath(obj.transform, avatarRoot) : GetAnimationPath(obj.transform),
                 propertyName = "material." + propertyName,
-                type = obj.GetComponent<SkinnedMeshRenderer>() == null ? typeof(MeshRenderer) : typeof(SkinnedMeshRenderer)
+                type = rendererType
             };
 
             AnimationUtility.SetEditorCurve(clip, binding, CreateKeyCurve(secondKeyClip, invert, bias));
+        }
+
+        // Adds key and decoy curves for renderers discovered after Transforming (for example VRCFury material-swap targets)
+        // directly into the FX controller's existing key layer.
+        public static void AddKeyCurvesToController(AnimatorController fx, GameObject avatar, GameObject[] objs, int keyLength, UserKey key, ShaderObfuscation obfuscation,
+            System.Func<AnimationClip, AnimationClip> getWritable)
+        {
+            if (fx == null || objs == null || objs.Length == 0 || key == null)
+                return;
+            obfuscation = obfuscation ?? ShaderObfuscation.Identity;
+
+            string keyLayerName = GetKeyLayerName(key);
+            AnimatorControllerLayer keyLayer = fx.layers.FirstOrDefault(l => l != null && l.name == keyLayerName)
+                ?? fx.layers.FirstOrDefault(l => IsKeyLayer(l) && l.stateMachine != null && l.stateMachine.states.Length == 1 && l.stateMachine.states[0].state.motion is BlendTree t && t.blendType == BlendTreeType.Direct);
+            if (keyLayer?.stateMachine == null || keyLayer.stateMachine.states.Length == 0)
+                return;
+            if (!(keyLayer.stateMachine.states[0].state.motion is BlendTree rootTree) || rootTree.blendType != BlendTreeType.Direct)
+                return;
+
+            var paramInfo = new Dictionary<string, (string property, bool invert, int bias)>();
+            int offset = 16 - keyLength;
+            for (int i = 0; i < keyLength; ++i)
+            {
+                int n = i + offset;
+                paramInfo[ParameterManager.GetKeyName(i, key)] = (obfuscation.GetKeyProperty(n), obfuscation.IsKeyInverted(n), obfuscation.GetKeyBias(n));
+            }
+            for (int d = 0; d < obfuscation.DecoyKeyCount; ++d)
+                paramInfo[GetDecoyParamName(d, key)] = (obfuscation.GetDecoyKeyProperty(d), obfuscation.IsDecoyInverted(d), obfuscation.GetDecoyBias(d));
+
+            Transform avatarRoot = avatar != null ? avatar.transform : null;
+            foreach (ChildMotion rootChild in rootTree.children)
+            {
+                if (!(rootChild.motion is BlendTree childTree) || !paramInfo.TryGetValue(childTree.blendParameter, out var info))
+                    continue;
+                ChildMotion[] subChildren = childTree.children;
+                bool changed = false;
+                for (int j = 0; j < subChildren.Length; ++j)
+                {
+                    if (!(subChildren[j].motion is AnimationClip clip))
+                        continue;
+                    bool second = subChildren[j].threshold > 0f;
+                    AnimationClip writable = getWritable != null ? getWritable(clip) : clip;
+                    foreach (GameObject obj in objs)
+                        AddKeyCurve(writable, obj, info.property, second, info.invert, info.bias, avatarRoot);
+                    if (writable != clip)
+                    {
+                        subChildren[j].motion = writable;
+                        changed = true;
+                    }
+                    else
+                    {
+                        EditorUtility.SetDirty(writable);
+                    }
+                }
+                if (changed)
+                {
+                    childTree.children = subChildren;
+                    EditorUtility.SetDirty(childTree);
+                }
+            }
         }
 
         static string GetAnimationPath(Transform transform)
@@ -837,7 +905,74 @@ namespace Shell.Protector
 
         static bool IsMaterialBinding(EditorCurveBinding binding)
         {
-            return (binding.type == typeof(MeshRenderer) || binding.type == typeof(SkinnedMeshRenderer)) && binding.propertyName.StartsWith("m_Materials");
+            return typeof(Renderer).IsAssignableFrom(binding.type) && binding.propertyName.StartsWith("m_Materials");
+        }
+
+        public static AnimationClip ReplaceMaterialsInClip(AnimationClip clip, System.Func<Material, Material> resolve,
+            System.Func<AnimationClip, AnimationClip> getWritable)
+        {
+            if (clip == null)
+                return null;
+            return new MaterialSwapWalk(resolve, getWritable).ReplaceClip(clip);
+        }
+
+        // Walks layers/state machines/blend trees directly: AnimatorController.animationClips triggers Unity's
+        // parameter validation and logs errors on blend trees with missing parameters.
+        internal static HashSet<AnimationClip> CollectClips(AnimatorController controller)
+        {
+            var clips = new HashSet<AnimationClip>();
+            if (controller == null)
+                return clips;
+            var visitedMachines = new HashSet<AnimatorStateMachine>();
+            var visitedTrees = new HashSet<BlendTree>();
+            foreach (AnimatorControllerLayer layer in controller.layers)
+            {
+                if (layer?.stateMachine != null)
+                    CollectClipsFromStateMachine(layer.stateMachine, clips, visitedMachines, visitedTrees);
+            }
+            return clips;
+        }
+
+        static void CollectClipsFromStateMachine(AnimatorStateMachine stateMachine, HashSet<AnimationClip> clips,
+            HashSet<AnimatorStateMachine> visitedMachines, HashSet<BlendTree> visitedTrees)
+        {
+            if (stateMachine == null || !visitedMachines.Add(stateMachine))
+                return;
+            foreach (ChildAnimatorState child in stateMachine.states)
+                CollectClipsFromMotion(child.state?.motion, clips, visitedTrees);
+            foreach (ChildAnimatorStateMachine child in stateMachine.stateMachines)
+                CollectClipsFromStateMachine(child.stateMachine, clips, visitedMachines, visitedTrees);
+        }
+
+        static void CollectClipsFromMotion(Motion motion, HashSet<AnimationClip> clips, HashSet<BlendTree> visitedTrees)
+        {
+            if (motion is AnimationClip clip)
+            {
+                clips.Add(clip);
+            }
+            else if (motion is BlendTree tree && visitedTrees.Add(tree))
+            {
+                foreach (ChildMotion child in tree.children)
+                    CollectClipsFromMotion(child.motion, clips, visitedTrees);
+            }
+        }
+
+        public static bool HasRewritableMaterial(AnimatorController controller, System.Func<Material, Material> resolve)
+        {
+            foreach (AnimationClip clip in CollectClips(controller))
+            {
+                foreach (EditorCurveBinding binding in AnimationUtility.GetObjectReferenceCurveBindings(clip))
+                {
+                    if (!IsMaterialBinding(binding))
+                        continue;
+                    foreach (ObjectReferenceKeyframe key in AnimationUtility.GetObjectReferenceCurve(clip, binding))
+                    {
+                        if (key.value is Material material && resolve(material) != material)
+                            return true;
+                    }
+                }
+            }
+            return false;
         }
 
         // One walk over all states and blend trees, so each clip is read once. getWritable(clip) is the clip itself when
@@ -871,6 +1006,8 @@ namespace Shell.Protector
                 this.getWritable = getWritable;
             }
 
+            public AnimationClip ReplaceClip(AnimationClip clip) => Replace(clip);
+
             public void StateMachine(AnimatorStateMachine stateMachine)
             {
                 if (!stateMachines.Add(stateMachine))
@@ -880,7 +1017,10 @@ namespace Shell.Protector
                     AnimatorState state = child.state;
                     Motion motion = Replace(state.motion);
                     if (motion != state.motion)
+                    {
                         state.motion = motion;
+                        EditorUtility.SetDirty(state);
+                    }
                 }
                 foreach (ChildAnimatorStateMachine child in stateMachine.stateMachines)
                     StateMachine(child.stateMachine);
@@ -903,7 +1043,10 @@ namespace Shell.Protector
                         changed = true;
                     }
                     if (changed)
+                    {
                         tree.children = children;
+                        EditorUtility.SetDirty(tree);
+                    }
                 }
                 return motion;
             }
