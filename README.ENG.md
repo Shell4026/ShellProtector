@@ -110,6 +110,8 @@ Available at sync speed 2 or higher and on by default. It adds a `ShellProtector
 - **Key Broadcast**: Toggles continuous key broadcasting to others. Enabled by default.
 - **Sync Once**: Sends the key once and immediately clears the synced parameters.
 
+Set **Install menu in** to a submenu of the avatar's menu to install it there. Leave it empty to install it in the root menu.
+
 ![Key broadcast control menu](./Documentation~/key_broadcast_menu.png)
 
 ## Material advanced settings

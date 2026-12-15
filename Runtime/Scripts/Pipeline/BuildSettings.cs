@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System.Collections.Generic;
 using UnityEngine;
+using VRC.SDK3.Avatars.ScriptableObjects;
 
 namespace Shell.Protector
 {
@@ -19,6 +20,8 @@ namespace Shell.Protector
         public int KeySize { get; set; }
         public int SyncSize { get; set; }
         public bool EnableBroadcastControl { get; set; }
+        // Null installs into the root Expressions Menu.
+        public VRCExpressionsMenu BroadcastMenuTarget { get; set; }
         public bool DeleteFolders { get; set; }
         public bool UseSmallMipTexture { get; set; }
         public bool PreserveMMD { get; set; }

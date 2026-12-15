@@ -35,7 +35,7 @@ namespace Shell.Protector
                 AddKeyAnimations();
             }
             if (settings.EnableBroadcastControl && !ParameterManager.IsOscMultiplexed(settings.SyncSize) && !request.MenuInstalled)
-                KeyBroadcastMenu.Install(Avatar, settings.UserKey, paths, writer, saveAsAsset: true, useModularAvatar: true);
+                KeyBroadcastMenu.Install(Avatar, settings.UserKey, paths, writer, saveAsAsset: true, useModularAvatar: true, settings.BroadcastMenuTarget);
             if (!request.DeferObfuscation)
             {
                 using (timings.Measure("blendshapes"))

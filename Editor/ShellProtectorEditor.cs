@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEditor;
 using UnityEditorInternal;
 using VRC.SDK3.Avatars.Components;
+using VRC.SDK3.Avatars.ScriptableObjects;
 
 namespace Shell.Protector
 {
@@ -39,6 +40,7 @@ namespace Shell.Protector
         SerializedProperty fallback;
         SerializedProperty syncSize;
         SerializedProperty enableBroadcastControl;
+        SerializedProperty broadcastMenuTarget;
         SerializedProperty deleteFolders;
         SerializedProperty bUseSmallMipTexture;
         SerializedProperty bPreserveMMD;
@@ -94,6 +96,7 @@ namespace Shell.Protector
             fallback = serializedObject.FindProperty("fallback");
             syncSize = serializedObject.FindProperty("syncSize");
             enableBroadcastControl = serializedObject.FindProperty("enableBroadcastControl");
+            broadcastMenuTarget = serializedObject.FindProperty("broadcastMenuTarget");
             deleteFolders = serializedObject.FindProperty("deleteFolders");
             bUseSmallMipTexture = serializedObject.FindProperty("useSmallMipTexture");
             bPreserveMMD = serializedObject.FindProperty("preserveMmd");
@@ -404,7 +407,19 @@ namespace Shell.Protector
             if (syncSize.intValue < 2)
                 Hint(Lang("Key broadcast control requires sync speed 2 or higher."));
             else if (enableBroadcastControl.boolValue)
+            {
                 Hint(Lang("Your own view stays unlocked even while broadcast is off. Sync Once sends the key once and clears the synced parameters."));
+                var targetLabel = new GUIContent(Lang("Install menu in"), Lang("The Expressions Menu the ShellProtector submenu is added to. Leave empty to add it to the root menu."));
+                EditorGUILayout.PropertyField(broadcastMenuTarget, targetLabel);
+                var target = broadcastMenuTarget.objectReferenceValue as VRCExpressionsMenu;
+                var avatarDescriptor = descriptor.objectReferenceValue as VRCAvatarDescriptor;
+                if (target == null)
+                    Hint(Lang("Empty: the menu is added to the root Expressions Menu."));
+                else if (avatarDescriptor != null && !broadcastMenuTarget.hasMultipleDifferentValues && !KeyBroadcastMenu.IsMenuInAvatar(avatarDescriptor.gameObject, target))
+                    EditorGUILayout.HelpBox(Lang("This menu isn't in the avatar's Expressions Menu, so the ShellProtector menu won't appear. Choose a menu under the avatar's menu or leave it empty."), MessageType.Warning);
+                else if (target.controls != null && target.controls.Count >= VRCExpressionsMenu.MAX_CONTROLS)
+                    EditorGUILayout.HelpBox(Lang("This menu is full. Modular Avatar will move the extra controls into a 'More' submenu."), MessageType.Info);
+            }
 
             viewModel.Refresh();
             if (!viewModel.HasParameterAsset)

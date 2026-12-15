@@ -63,7 +63,9 @@ namespace Shell.Protector
         }
 
         // Uses MA Menu Installer when Modular Avatar is present; falls back to appending to the descriptor's menu directly.
-        public static VRCExpressionsMenu Install(GameObject avatar, UserKey key, OutputPaths paths, AssetWriter writer, bool saveAsAsset, bool useModularAvatar)
+        // installTarget null means the root Expressions Menu.
+        public static VRCExpressionsMenu Install(GameObject avatar, UserKey key, OutputPaths paths, AssetWriter writer, bool saveAsAsset, bool useModularAvatar,
+            VRCExpressionsMenu installTarget = null)
         {
             if (avatar == null || key == null)
                 return null;
@@ -73,16 +75,62 @@ namespace Shell.Protector
 #if MODULAR
             if (useModularAvatar)
             {
-                AttachModularAvatarInstaller(avatar, menu, key);
+                AttachModularAvatarInstaller(avatar, menu, key, installTarget);
                 return menu;
             }
 #endif
+            if (installTarget != null)
+                Debug.LogWarning("[ShellProtector] Installing the broadcast menu into a chosen submenu requires Modular Avatar; it was added to the root Expressions Menu instead.");
             AppendToDescriptorMenu(avatar, menu, paths, writer, saveAsAsset);
             return menu;
         }
 
+        // Whether MA will find target in the avatar's menu tree: the descriptor's menu or a menu another MA installer appends.
+        public static bool IsMenuInAvatar(GameObject avatar, VRCExpressionsMenu target)
+        {
+            if (avatar == null || target == null)
+                return false;
+            var descriptor = avatar.GetComponent<VRCAvatarDescriptor>();
+            if (descriptor != null && ContainsMenu(descriptor.expressionsMenu, target))
+                return true;
 #if MODULAR
-        public static ModularAvatarMenuInstaller AttachModularAvatarInstaller(GameObject avatar, VRCExpressionsMenu menu, UserKey key = null)
+            foreach (ModularAvatarMenuInstaller installer in avatar.GetComponentsInChildren<ModularAvatarMenuInstaller>(true))
+            {
+                if (installer.gameObject.name != InstallerObjectName && ContainsMenu(installer.menuToAppend, target))
+                    return true;
+            }
+#endif
+            return false;
+        }
+
+        public static bool ContainsMenu(VRCExpressionsMenu root, VRCExpressionsMenu target)
+        {
+            if (root == null || target == null)
+                return false;
+            var visited = new HashSet<VRCExpressionsMenu>();
+            var pending = new Stack<VRCExpressionsMenu>();
+            pending.Push(root);
+            while (pending.Count > 0)
+            {
+                VRCExpressionsMenu menu = pending.Pop();
+                if (menu == null || !visited.Add(menu))
+                    continue;
+                if (menu == target)
+                    return true;
+                if (menu.controls == null)
+                    continue;
+                foreach (VRCExpressionsMenu.Control control in menu.controls)
+                {
+                    if (control != null && control.type == VRCExpressionsMenu.Control.ControlType.SubMenu && control.subMenu != null)
+                        pending.Push(control.subMenu);
+                }
+            }
+            return false;
+        }
+
+#if MODULAR
+        public static ModularAvatarMenuInstaller AttachModularAvatarInstaller(GameObject avatar, VRCExpressionsMenu menu, UserKey key = null,
+            VRCExpressionsMenu installTarget = null)
         {
             Transform existing = avatar.transform.Find(InstallerObjectName);
             GameObject holder = existing != null ? existing.gameObject : new GameObject(InstallerObjectName);
@@ -93,6 +141,9 @@ namespace Shell.Protector
             if (installer == null)
                 installer = holder.AddComponent<ModularAvatarMenuInstaller>();
             installer.menuToAppend = menu;
+            // MA finds the target by reference while walking the avatar's menu tree, so a menu that is neither under the
+            // descriptor's menu nor installed by another MA installer silently installs nothing.
+            installer.installTargetMenu = installTarget;
 
             // Register the local menu parameters with MA so FixupExpressionsMenuPass does not strip them
             // before ShellProtector's Transforming pass adds key parameters.

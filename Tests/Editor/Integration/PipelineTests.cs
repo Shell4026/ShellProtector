@@ -728,6 +728,82 @@ namespace Shell.Protector.Tests.Integration
         }
 
         [Test]
+        public void ManualEncrypt_WithBroadcastMenuTarget_SetsInstallerTargetMenu()
+        {
+            Fixture fixture = CreateFixture("BroadcastMenuTarget");
+            SetSerializedField(fixture.Protector, "syncSize", 2);
+            SetSerializedField(fixture.Protector, "enableBroadcastControl", true);
+            VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu tools = CreateMenuTree("BroadcastMenuTarget", fixture.Avatar);
+            fixture.Protector.BroadcastMenuTarget = tools;
+
+            GameObject encryptedAvatar = fixture.Protector.Encrypt(false);
+            sceneObjects.Add(encryptedAvatar);
+
+            Transform menuObj = encryptedAvatar.transform.Find(KeyBroadcastMenu.InstallerObjectName);
+            Assert.That(menuObj, Is.Not.Null);
+            Component installer = menuObj.GetComponent("ModularAvatarMenuInstaller");
+            Assert.That(installer, Is.Not.Null);
+            Assert.That(new SerializedObject(installer).FindProperty("installTargetMenu").objectReferenceValue, Is.SameAs(tools));
+        }
+
+        [Test]
+        public void NdmfBuild_WithBroadcastMenuTarget_InstallsIntoChosenSubmenu()
+        {
+            Fixture fixture = CreateFixture("NdmfBroadcastMenuTarget");
+            SetSerializedField(fixture.Protector, "syncSize", 2);
+            SetSerializedField(fixture.Protector, "enableBroadcastControl", true);
+            VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu tools = CreateMenuTree("NdmfBroadcastMenuTarget", fixture.Avatar);
+            fixture.Protector.BroadcastMenuTarget = tools;
+
+            var unrelated = ScriptableObject.CreateInstance<VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu>();
+            sceneObjects.Add(unrelated);
+            Assert.That(KeyBroadcastMenu.IsMenuInAvatar(fixture.Avatar, tools), Is.True);
+            Assert.That(KeyBroadcastMenu.IsMenuInAvatar(fixture.Avatar, unrelated), Is.False);
+
+            nadena.dev.ndmf.AvatarProcessor.ProcessAvatar(fixture.Avatar);
+            try
+            {
+                var rootMenu = fixture.Avatar.GetComponent<VRCAvatarDescriptor>().expressionsMenu;
+                Assert.That(rootMenu.controls.Any(c => c.name == KeyBroadcastMenu.RootControlName), Is.False,
+                    "The ShellProtector menu must not be installed into the root menu when a target is chosen.");
+                var toolsControl = rootMenu.controls.Single(c => c.name == "Tools");
+                Assert.That(toolsControl.subMenu, Is.Not.Null);
+                var subMenuControl = toolsControl.subMenu.controls.SingleOrDefault(c => c.name == KeyBroadcastMenu.RootControlName);
+                Assert.That(subMenuControl, Is.Not.Null, "The ShellProtector menu must be installed into the chosen submenu.");
+                Assert.That(subMenuControl.subMenu.controls.Select(c => c.parameter.name),
+                    Is.EqualTo(new[] { ParameterManager.GetBroadcastKeyName(fixture.Protector.GetUserKey()), ParameterManager.GetBurstKeyName(fixture.Protector.GetUserKey()) }));
+            }
+            finally
+            {
+                nadena.dev.ndmf.AvatarProcessor.CleanTemporaryAssets();
+            }
+        }
+
+        // Root menu with a "Tools" submenu, set as the avatar's Expressions Menu. Returns the submenu.
+        static VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu CreateMenuTree(string folder, GameObject avatar)
+        {
+            var tools = ScriptableObject.CreateInstance<VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu>();
+            tools.name = folder + "Tools";
+            tools.controls = new List<VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu.Control>();
+            tools = AssetDatabase.LoadAssetAtPath<VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu>(TestAssetScope.CreateAsset(tools, folder + "/tools_menu.asset"));
+
+            var root = ScriptableObject.CreateInstance<VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu>();
+            root.name = folder + "Root";
+            root.controls = new List<VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu.Control>
+            {
+                new VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu.Control
+                {
+                    name = "Tools",
+                    type = VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu.Control.ControlType.SubMenu,
+                    subMenu = tools
+                }
+            };
+            root = AssetDatabase.LoadAssetAtPath<VRC.SDK3.Avatars.ScriptableObjects.VRCExpressionsMenu>(TestAssetScope.CreateAsset(root, folder + "/root_menu.asset"));
+            avatar.GetComponent<VRCAvatarDescriptor>().expressionsMenu = root;
+            return tools;
+        }
+
+        [Test]
         public void NdmfBuild_WithBroadcastControl_PreservesMenuParameterNames()
         {
             Fixture fixture = CreateFixture("NdmfBroadcastMenu");

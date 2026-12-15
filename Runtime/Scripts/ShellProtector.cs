@@ -65,6 +65,7 @@ namespace Shell.Protector
         public VRCAvatarDescriptor Descriptor { get => descriptor; set => descriptor = value; }
         public int SyncSize { get => syncSize; set => syncSize = value; }
         public bool EnableBroadcastControl { get => enableBroadcastControl; set => enableBroadcastControl = value; }
+        public VRCExpressionsMenu BroadcastMenuTarget { get => broadcastMenuTarget; set => broadcastMenuTarget = value; }
 
         [Serializable]
         public class MatOption
@@ -106,6 +107,8 @@ namespace Shell.Protector
         [SerializeField] int syncSize = 2;
         // Privacy lock and one-shot burst menu for sync speed 2 or 4.
         [SerializeField] bool enableBroadcastControl = true;
+        // Null installs into the root Expressions Menu.
+        [SerializeField] VRCExpressionsMenu broadcastMenuTarget;
         [FormerlySerializedAs("_deleteFolders")]
         [SerializeField] bool deleteFolders = true;
         [FormerlySerializedAs("bUseSmallMipTexture")]
@@ -293,6 +296,7 @@ namespace Shell.Protector
                 KeySize = KeySize,
                 SyncSize = syncSize,
                 EnableBroadcastControl = enableBroadcastControl && !ParameterManager.IsOscMultiplexed(syncSize),
+                BroadcastMenuTarget = broadcastMenuTarget,
                 DeleteFolders = deleteFolders,
                 UseSmallMipTexture = useSmallMipTexture,
                 PreserveMMD = preserveMmd,
