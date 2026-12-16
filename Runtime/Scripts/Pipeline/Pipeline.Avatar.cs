@@ -349,6 +349,7 @@ namespace Shell.Protector
         // Runs after optimizers and tools that validate blendshapes by their original names.
         public static void RunDeferredPass(GameObject avatar, BuildSettings settings, BuildResult result, System.Func<Material, Material> originalOf = null)
         {
+            result.clipCopies.KeepInMemory();
             var pipeline = new Pipeline(new BuildRequest(avatar, false), settings, result);
             using (pipeline.timings.Measure("avatar"))
             {

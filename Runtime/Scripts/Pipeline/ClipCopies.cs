@@ -15,27 +15,42 @@ namespace Shell.Protector
         readonly HashSet<AnimationClip> created = new HashSet<AnimationClip>();
         readonly List<(AnimationClip clip, string fileName)> pending = new List<(AnimationClip, string)>();
         readonly HashSet<AnimationClip> dirty = new HashSet<AnimationClip>();
+        bool keepInMemory;
+
+        // For NDMF's PlatformFinish pass. Optimizers (Avatar Optimizer) have replaced materials with in-memory copies by
+        // then, and an asset saves a reference to an in-memory object as null; the next import reloads the clip from disk,
+        // so a material swap turns into None. The controllers are NDMF's own by then (its CheckMipStreamingPass commits
+        // them), and NDMF saves the in-memory copies with them when the build ends. Not for the Optimizing pass: there the
+        // FX is the controller VRCFury saved as an asset, and every material is still an asset.
+        // A copy an earlier pass saved as an asset is copied again before it changes.
+        public void KeepInMemory() => keepInMemory = true;
 
         public AnimationClip GetWritable(AnimationClip clip, string suffix, OutputPaths paths)
         {
-            if (created.Contains(clip))
+            AnimationClip source = copies.TryGetValue(clip, out AnimationClip existing) ? existing : clip;
+            bool persistent = EditorUtility.IsPersistent(source);
+            if (created.Contains(source) && !(keepInMemory && persistent))
             {
-                if (EditorUtility.IsPersistent(clip))
-                    dirty.Add(clip);
-                return clip;
-            }
-            if (copies.TryGetValue(clip, out AnimationClip copy))
-            {
-                if (EditorUtility.IsPersistent(copy))
-                    dirty.Add(copy);
-                return copy;
+                if (persistent)
+                    dirty.Add(source);
+                return source;
             }
 
-            copy = Object.Instantiate(clip);
-            copy.name = clip.name;
-            copies.Add(clip, copy);
+            AnimationClip copy = Object.Instantiate(source);
+            copy.name = source.name;
+            if (created.Contains(source))
+            {
+                foreach (AnimationClip original in new List<AnimationClip>(copies.Keys))
+                {
+                    if (copies[original] == source)
+                        copies[original] = copy;
+                }
+                copies[source] = copy;
+            }
+            copies[clip] = copy;
             created.Add(copy);
-            pending.Add((copy, paths.AnimationClipName(clip, suffix)));
+            if (!keepInMemory)
+                pending.Add((copy, paths.AnimationClipName(clip, suffix)));
             return copy;
         }
 

@@ -1,6 +1,5 @@
 #if UNITY_EDITOR
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -320,7 +319,7 @@ namespace Shell.Protector.Tests.Integration
         }
 
         [Test]
-        public void NdmfEncrypt_PersistsEveryObfuscatedClipCopy()
+        public void NdmfEncrypt_KeepsEveryObfuscatedClipCopyInMemory()
         {
             const string name = "DeferredMultiClips";
             Fixture fixture = CreateFixture(name);
@@ -349,14 +348,41 @@ namespace Shell.Protector.Tests.Integration
             for (int i = 0; i < originals.Length; ++i)
             {
                 AnimationClip copy = (AnimationClip)states[i].state.motion;
-                string assetPath = AssetDatabase.GetAssetPath(copy);
                 Assert.That(copy, Is.Not.SameAs(originals[i]));
-                Assert.That(assetPath, Is.Not.Empty);
+                Assert.That(EditorUtility.IsPersistent(copy), Is.False);
                 Assert.That(AnimationUtility.GetCurveBindings(copy).Single().propertyName, Is.EqualTo("blendShape." + shapeName));
-                string yaml = File.ReadAllText(assetPath);
-                Assert.That(yaml, Does.Contain("blendShape." + shapeName));
-                Assert.That(yaml, Does.Not.Contain("blendShape.Smile"));
+                Assert.That(AnimationUtility.GetCurveBindings(originals[i]).Single().propertyName, Is.EqualTo("blendShape.Smile"));
             }
+        }
+
+        // Avatar Optimizer swaps in in-memory material copies before the deferred pass. A clip copy saved as an asset stored
+        // them as null, and the next import reloaded it, so the toggle set the slot to None.
+        [Test]
+        public void NdmfEncrypt_KeepsSwapsToInMemoryMaterialsInClipCopies()
+        {
+            const string name = "DeferredInMemorySwap";
+            Fixture fixture = CreateFixture(name);
+            SetSerializedField(fixture.Protector, "obfuscateHierarchy", true);
+            SetSerializedField(fixture.Protector, "preserveMmd", false);
+            DeferredPass deferred = fixture.Protector.EncryptWithoutObfuscation();
+            AnimatorController fx = Pipeline.GetFx(fixture.Avatar);
+            Material encrypted = fixture.Avatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>().sharedMaterial;
+            Material optimized = new Material(encrypted) { name = encrypted.name + " (Clone)" };
+            sceneObjects.Add(optimized);
+            AnimationClip swap = CreateMaterialClip(name, optimized, "toggle");
+            AnimatorState toggle = fx.layers[0].stateMachine.AddState("Toggle");
+            toggle.motion = swap;
+
+            deferred.Run(fixture.Avatar);
+
+            var copy = (AnimationClip)toggle.motion;
+            EditorCurveBinding binding = AnimationUtility.GetObjectReferenceCurveBindings(copy).Single();
+            Assert.That(copy, Is.Not.SameAs(swap));
+            Assert.That(EditorUtility.IsPersistent(copy), Is.False);
+            Assert.That(binding.path, Is.Not.EqualTo("Body"));
+            Object swapped = AnimationUtility.GetObjectReferenceCurve(copy, binding).Single().value;
+            Assert.That(swapped, Is.Not.Null);
+            Assert.That(swapped == optimized || EditorUtility.IsPersistent(swapped), Is.True);
         }
 
         // VRCFury adds its toggles to the FX after the encryption, with the original materials and sometimes the user's own
