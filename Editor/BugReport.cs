@@ -316,6 +316,7 @@ namespace Shell.Protector
             report.AppendLine("Material obfuscation: " + settings.ObfuscateMaterials);
             report.AppendLine("Preserve MMD blendshapes: " + settings.PreserveMMD);
             report.AppendLine("Hierarchy obfuscation: " + settings.ObfuscateHierarchy);
+            report.AppendLine("Asset name obfuscation: " + settings.ObfuscateAssets);
             report.AppendLine("Parameter obfuscation: " + settings.ObfuscateParameters + (settings.ParameterExclusions.Count > 0 ? " (keeps " + string.Join(", ", settings.ParameterExclusions) + ")" : ""));
             report.AppendLine("Clean the output folder: " + settings.DeleteFolders);
             report.AppendLine("Output folder: " + settings.AssetDir + " (" + protector.GetEncryptedFoldersCount() + " generated folders)");

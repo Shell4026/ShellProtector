@@ -142,7 +142,9 @@ namespace Shell.Protector
             { "Parameter obfuscation (experimental)", "파라미터 난독화 (실험적)" },
             { "Renames the parameters the avatar itself changes. Parameters only OSC or VRChat set, such as face tracking, keep their names.", "아바타가 스스로 값을 바꾸는 파라미터의 이름을 바꿉니다. 페이스 트래킹처럼 OSC나 VRChat만 값을 넣는 파라미터는 이름을 유지합니다." },
             { "Add the parameters an OSC app reads, such as haptics or leash parameters. End a name with * to keep every parameter that starts with it.", "햅틱이나 리쉬처럼 OSC 앱이 읽어가는 파라미터를 추가하세요. 이름 끝에 *를 붙이면 그 이름으로 시작하는 파라미터를 모두 유지합니다." },
-            { "Parameters to keep", "유지할 파라미터" }
+            { "Parameters to keep", "유지할 파라미터" },
+            { "Asset name obfuscation (experimental)", "에셋 이름 난독화 (실험적)" },
+            { "Renames the materials, animations, animator layers and states, menus and generated textures and meshes. Shaders and your own textures, meshes and audio keep their names.", "머티리얼, 애니메이션, 애니메이터 레이어와 스테이트, 메뉴, 생성된 텍스처와 메시의 이름을 바꿉니다. 셰이더와 원본 텍스처, 메시, 오디오는 이름을 유지합니다." }
         };
 
             var jpStrings = new Dictionary<string, string>()
@@ -267,7 +269,9 @@ namespace Shell.Protector
             { "Parameter obfuscation (experimental)", "パラメーター難読化（実験的）" },
             { "Renames the parameters the avatar itself changes. Parameters only OSC or VRChat set, such as face tracking, keep their names.", "アバター自身が値を変えるパラメーターの名前を変えます。フェイストラッキングのようにOSCやVRChatだけが値を入れるパラメーターは名前を維持します。" },
             { "Add the parameters an OSC app reads, such as haptics or leash parameters. End a name with * to keep every parameter that starts with it.", "ハプティクスやリードのようにOSCアプリが読み取るパラメーターを追加してください。名前の末尾に*を付けると、その名前で始まるパラメーターをすべて維持します。" },
-            { "Parameters to keep", "維持するパラメーター" }
+            { "Parameters to keep", "維持するパラメーター" },
+            { "Asset name obfuscation (experimental)", "アセット名難読化（実験的）" },
+            { "Renames the materials, animations, animator layers and states, menus and generated textures and meshes. Shaders and your own textures, meshes and audio keep their names.", "マテリアル、アニメーション、アニメーターのレイヤーとステート、メニュー、生成されたテクスチャとメッシュの名前を変えます。シェーダーと元のテクスチャ、メッシュ、オーディオは名前を維持します。" }
         };
 
             languageMap.Add("kor", koreanStrings);

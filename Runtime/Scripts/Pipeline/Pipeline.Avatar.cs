@@ -382,6 +382,15 @@ namespace Shell.Protector
                     Debug.LogFormat("[ShellProtector] Renamed {0} object(s) in the hierarchy.", renamed);
                 }
             }
+            // After the hierarchy: its clip and mask copies are renamed too.
+            if (settings.ObfuscateAssets)
+            {
+                using (pipeline.timings.Measure("assets"))
+                {
+                    int renamed = AssetNameObfuscator.Obfuscate(avatar, pipeline.paths);
+                    Debug.LogFormat("[ShellProtector] Renamed {0} asset(s).", renamed);
+                }
+            }
             using (pipeline.timings.Measure("save"))
                 AssetDatabase.SaveAssets();
             Debug.LogFormat("[ShellProtector] Deferred pass {0}: {1}", avatar.name, pipeline.timings);

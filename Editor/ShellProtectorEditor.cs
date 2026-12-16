@@ -49,6 +49,7 @@ namespace Shell.Protector
         SerializedProperty bindMeshSecret;
         SerializedProperty obfuscateHierarchy;
         SerializedProperty obfuscateParameters;
+        SerializedProperty obfuscateAssets;
         ReorderableList parameterExclusionList;
         ShellProtectorEditorViewModel viewModel;
         bool forceProgress = false;
@@ -108,6 +109,7 @@ namespace Shell.Protector
             bindMeshSecret = serializedObject.FindProperty("bindMeshSecret");
             obfuscateHierarchy = serializedObject.FindProperty("obfuscateHierarchy");
             obfuscateParameters = serializedObject.FindProperty("obfuscateParameters");
+            obfuscateAssets = serializedObject.FindProperty("obfuscateAssets");
             parameterExclusionList = CreateList("parameterObfuscationExclusions", "Parameters to keep");
             #endregion
             viewModel = new ShellProtectorEditorViewModel(root, syncSize, gameobjectList, materialList);
@@ -377,6 +379,8 @@ namespace Shell.Protector
             bPreserveMMD.boolValue = EditorGUILayout.Toggle(Lang("Preserve MMD BlendShapes"), bPreserveMMD.boolValue);
             var hierarchyLabel = new GUIContent(Lang("Hierarchy obfuscation (experimental)"), Lang("Renames every GameObject of the avatar and rewrites the animation paths, so a ripped avatar has meaningless names."));
             obfuscateHierarchy.boolValue = EditorGUILayout.Toggle(hierarchyLabel, obfuscateHierarchy.boolValue);
+            var assetsLabel = new GUIContent(Lang("Asset name obfuscation (experimental)"), Lang("Renames the materials, animations, animator layers and states, menus and generated textures and meshes. Shaders and your own textures, meshes and audio keep their names."));
+            obfuscateAssets.boolValue = EditorGUILayout.Toggle(assetsLabel, obfuscateAssets.boolValue);
             var parametersLabel = new GUIContent(Lang("Parameter obfuscation (experimental)"), Lang("Renames the parameters the avatar itself changes. Parameters only OSC or VRChat set, such as face tracking, keep their names."));
             obfuscateParameters.boolValue = EditorGUILayout.Toggle(parametersLabel, obfuscateParameters.boolValue);
             if (obfuscateParameters.boolValue)

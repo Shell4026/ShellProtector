@@ -130,6 +130,8 @@ namespace Shell.Protector
         [SerializeField] bool obfuscateHierarchy;
         // Renames the parameters the avatar itself writes when it is uploaded (ParameterObfuscator).
         [SerializeField] bool obfuscateParameters;
+        // Renames the assets the avatar carries when it is uploaded (AssetNameObfuscator).
+        [SerializeField] bool obfuscateAssets;
         [SerializeField] List<string> parameterObfuscationExclusions = new List<string>();
 
         public static readonly string[] FilterStrings = new string[2] { "Point", "Bilinear" };
@@ -310,6 +312,7 @@ namespace Shell.Protector
                 BindMeshSecret = bindMeshSecret,
                 ObfuscateHierarchy = obfuscateHierarchy,
                 ObfuscateParameters = obfuscateParameters,
+                ObfuscateAssets = obfuscateAssets,
                 ParameterExclusions = new List<string>(parameterObfuscationExclusions ?? new List<string>()),
                 Materials = GetMaterials(),
                 MaterialOptions = new Dictionary<Material, MatOption>(materialOptions),

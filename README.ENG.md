@@ -33,6 +33,7 @@ If someone rips the avatar from the cache, its textures come out as noise, so th
 - BlendShape obfuscation. BlendShape names on the selected meshes are made unreadable.
 - Hierarchy obfuscation (optional, experimental). Every object of the avatar gets an unreadable name when it is uploaded.
 - Parameter obfuscation (optional, experimental). The parameters the avatar changes itself get unreadable names when it is uploaded. Parameters that only come in through OSC, such as face tracking, keep their names.
+- Asset name obfuscation (optional, experimental). Materials, animations, animator layers and states, menus and more get unreadable names when the avatar is uploaded.
 - With Modular Avatar (NDMF), the avatar is encrypted automatically on upload, and the original avatar stays untouched.
 
 ## Requirements
@@ -152,6 +153,21 @@ Off by default. When the avatar is uploaded or enters Play mode, after every oth
 - VRChat's built-in parameters, ShellProtector's key parameters and parameters starting with `FT/`, `v2/` or `bHapticsOSC_` keep their names too.
 - Add parameters that the avatar writes and an OSC app reads (haptics, OSCLeash, …) to **Parameters to keep**. End a name with `*` to keep every parameter that starts with it. A PhysBone's or Contact's parameter is kept together with the parameters derived from it, such as `_IsGrabbed`.
 - The same password gives the same names on every upload, so saved parameter values are kept. Changing the password resets them once.
+- It isn't applied to the copy made by the manual Encrypt button.
+
+### Asset name obfuscation (experimental)
+
+Off by default. When the avatar is uploaded or enters Play mode, after every other tool and the hierarchy obfuscation, the assets the avatar carries get random names.
+
+- Renamed: materials, animation clips, Avatar Masks, blend trees, animator controllers and their layer and state names, the Expressions Menu, Expression Parameters, and the textures and meshes ShellProtector and other tools made during the build.
+- Your own assets aren't changed. Your materials, clips, masks and menus are copied and the copies renamed; renderers and material swap animations are pointed at the copies.
+- Kept:
+  - Shader names. VRChat's Safety fallback picks a fallback shader by name.
+  - Your own textures, meshes and audio that weren't copied. Copying them would greatly increase build time and disk usage.
+  - VRChat SDK assets and `proxy_` animations. VRChat swaps them for its own animations in game.
+  - Menu item labels and parameter names (parameter obfuscation handles parameters).
+- Layer and state names change, so the in-game avatar debug view shows random names too.
+- The files in the generated folder get random names as well.
 - It isn't applied to the copy made by the manual Encrypt button.
 
 ### Emission encryption

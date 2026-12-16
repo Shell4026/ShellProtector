@@ -34,6 +34,8 @@ namespace Shell.Protector
         public bool ObfuscateHierarchy { get; set; }
         // Rename the parameters the avatar itself writes at the end of the NDMF build (ParameterObfuscator).
         public bool ObfuscateParameters { get; set; }
+        // Rename the assets the avatar carries at the end of the NDMF build (AssetNameObfuscator).
+        public bool ObfuscateAssets { get; set; }
         // Exact names, or prefixes ending in '*', that ParameterObfuscator keeps.
         public List<string> ParameterExclusions { get; set; } = new List<string>();
         public List<Material> Materials { get; set; } = new List<Material>();
