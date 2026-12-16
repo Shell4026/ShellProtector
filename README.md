@@ -150,7 +150,7 @@ Poiyomi에서만 작동하며 기본으로 켜져 있습니다. lock된 Poiyomi 
 기본으로는 꺼져 있습니다. 업로드하거나 플레이 모드에 들어갈 때, 다른 모든 툴이 끝난 뒤 아바타가 스스로 값을 쓰는 파라미터의 이름을 비밀번호에서 만든 이름으로 바꿉니다. 메뉴, Expression Parameters, 애니메이터(전환 조건, 블렌드 트리, 스테이트의 파라미터), Parameter Driver, 파라미터를 움직이는 애니메이션, PhysBone, Contact Receiver, VRC Raycast의 파라미터를 함께 바꿉니다.
 
 - 메뉴, Parameter Driver, 애니메이션, PhysBone, Contact Receiver, Raycast 중 아무것도 값을 쓰지 않는 파라미터는 OSC나 VRChat이 값을 넣는 것으로 보고 이름을 그대로 둡니다. 페이스 트래킹(VRCFaceTracking), 심박수 같은 OSC 입력 파라미터가 여기에 해당합니다.
-- VRChat 기본 파라미터, ShellProtector의 키 파라미터, `FT/`·`v2/`·`bHapticsOSC_`로 시작하는 파라미터도 그대로 둡니다.
+- VRChat 기본 파라미터, ShellProtector의 키 파라미터, `FT/`, `v2/`, `bHapticsOSC_`로 시작하는 파라미터도 그대로 둡니다.
 - 아바타가 값을 쓰고 OSC 앱이 읽어 가는 파라미터(햅틱, OSCLeash 등)는 **유지할 파라미터** 목록에 추가하세요. 이름 끝에 `*`를 붙이면 그 이름으로 시작하는 파라미터를 모두 유지합니다. PhysBone이나 Contact의 파라미터는 `_IsGrabbed` 같은 파생 파라미터와 함께 유지됩니다.
 - 같은 비밀번호라면 업로드할 때마다 같은 이름이 나오므로 저장된 파라미터 값이 유지됩니다. 비밀번호를 바꾸면 저장된 값이 한 번 초기화됩니다.
 - 수동 암호화(Encrypt 버튼)로 만든 사본에는 적용되지 않습니다.
@@ -159,7 +159,7 @@ Poiyomi에서만 작동하며 기본으로 켜져 있습니다. lock된 Poiyomi 
 
 기본으로는 꺼져 있습니다. 업로드하거나 플레이 모드에 들어갈 때, 다른 모든 툴과 하이어라키 난독화가 끝난 뒤 아바타에 들어가는 에셋의 이름을 무작위 이름으로 바꿉니다.
 
-- 이름을 바꾸는 것: 머티리얼, 애니메이션 클립, Avatar Mask, 블렌드 트리, 애니메이터 컨트롤러와 레이어·스테이트 이름, Expressions Menu, Expression Parameters, ShellProtector와 다른 툴이 빌드 중에 만든 텍스처와 메시.
+- 이름을 바꾸는 것: 머티리얼, 애니메이션 클립, Avatar Mask, 블렌드 트리, 애니메이터 컨트롤러, 레이어와 스테이트 이름, Expressions Menu, Expression Parameters, ShellProtector와 다른 툴이 빌드 중에 만든 텍스처와 메시.
 - 원본 에셋은 바꾸지 않습니다. 사용자의 머티리얼, 클립, 마스크, 메뉴는 복사본을 만들어 이름을 바꾸고, 렌더러와 머티리얼 스왑 애니메이션도 복사본을 가리키게 합니다.
 - 그대로 두는 것:
   - 셰이더 이름. VRChat Safety 폴백이 셰이더 이름으로 대체 셰이더를 고릅니다.
@@ -176,8 +176,8 @@ Poiyomi에서만 작동하며 기본으로 켜져 있습니다. lock된 Poiyomi 
 
 - 선택 가능한 슬롯: Poiyomi는 Emission 0\~3, lilToon은 Emission 1\~2
 - Emission 맵은 메인 텍스쳐와 크기나 형식이 달라도 됩니다. 다만 2의 거듭제곱 크기의 RGB24/RGBA32/DXT1/DXT5여야 하고, DXT는 최소 8x4입니다.
-- 메인 텍스쳐를 같은 UV(UV 채널, 타일링·오프셋)로 쓰는 Emission 맵은 따로 암호화하지 않고 메인 텍스쳐의 복호화 결과를 그대로 씁니다. 추가 용량과 GPU 비용이 거의 없고, 형식 제한도 없습니다. Emission만 패닝하거나, Poiyomi의 Center Out, lilToon의 시차(Parallax)·UV 스크롤처럼 둘의 UV가 달라지는 설정을 쓰면 따로 암호화합니다.
-- UV 이동·회전, 발광 색상, 마스크, 블렌딩 설정은 그대로 동작합니다. 마스크와 그라데이션 텍스쳐 자체는 암호화하지 않습니다.
+- 메인 텍스쳐를 같은 UV(UV 채널, 타일링, 오프셋)로 쓰는 Emission 맵은 따로 암호화하지 않고 메인 텍스쳐의 복호화 결과를 그대로 씁니다. 추가 용량과 GPU 비용이 거의 없고, 형식 제한도 없습니다. Emission만 패닝하거나, Poiyomi의 Center Out, lilToon의 시차(Parallax)나 UV 스크롤처럼 둘의 UV가 달라지는 설정을 쓰면 따로 암호화합니다.
+- UV 이동과 회전, 발광 색상, 마스크, 블렌딩 설정은 그대로 동작합니다. 마스크와 그라데이션 텍스쳐 자체는 암호화하지 않습니다.
 - 필터와 반복 설정은 Poiyomi에서는 메인 텍스쳐를, lilToon에서는 Emission 맵 자신의 설정을 따릅니다.
 - 이방성 필터링은 지원하지 않습니다.
 
