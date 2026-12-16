@@ -47,6 +47,9 @@ namespace Shell.Protector
         SerializedProperty turnOnAllSafetyFallback;
         SerializedProperty obfuscateMaterials;
         SerializedProperty bindMeshSecret;
+        SerializedProperty obfuscateHierarchy;
+        SerializedProperty obfuscateParameters;
+        ReorderableList parameterExclusionList;
         ShellProtectorEditorViewModel viewModel;
         bool forceProgress = false;
         string memoryEstimate = "";
@@ -103,6 +106,9 @@ namespace Shell.Protector
             turnOnAllSafetyFallback = serializedObject.FindProperty("turnOnAllSafetyFallback");
             obfuscateMaterials = serializedObject.FindProperty("obfuscateMaterials");
             bindMeshSecret = serializedObject.FindProperty("bindMeshSecret");
+            obfuscateHierarchy = serializedObject.FindProperty("obfuscateHierarchy");
+            obfuscateParameters = serializedObject.FindProperty("obfuscateParameters");
+            parameterExclusionList = CreateList("parameterObfuscationExclusions", "Parameters to keep");
             #endregion
             viewModel = new ShellProtectorEditorViewModel(root, syncSize, gameobjectList, materialList);
 
@@ -369,6 +375,16 @@ namespace Shell.Protector
             BeginSection(Lang("BlendShape obfuscation"));
             obfuscationList.DoLayoutList();
             bPreserveMMD.boolValue = EditorGUILayout.Toggle(Lang("Preserve MMD BlendShapes"), bPreserveMMD.boolValue);
+            var hierarchyLabel = new GUIContent(Lang("Hierarchy obfuscation (experimental)"), Lang("Renames every GameObject of the avatar and rewrites the animation paths, so a ripped avatar has meaningless names."));
+            obfuscateHierarchy.boolValue = EditorGUILayout.Toggle(hierarchyLabel, obfuscateHierarchy.boolValue);
+            var parametersLabel = new GUIContent(Lang("Parameter obfuscation (experimental)"), Lang("Renames the parameters the avatar itself changes. Parameters only OSC or VRChat set, such as face tracking, keep their names."));
+            obfuscateParameters.boolValue = EditorGUILayout.Toggle(parametersLabel, obfuscateParameters.boolValue);
+            if (obfuscateParameters.boolValue)
+            {
+                Hint(Lang("Add the parameters an OSC app reads, such as haptics or leash parameters. End a name with * to keep every parameter that starts with it."));
+                parameterExclusionList.DoLayoutList();
+            }
+            Hint(Lang("Applied only when the avatar is uploaded or enters Play mode, after every other tool."));
             EndSection();
         }
 

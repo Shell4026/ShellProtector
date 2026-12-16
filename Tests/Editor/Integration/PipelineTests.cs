@@ -221,6 +221,56 @@ namespace Shell.Protector.Tests.Integration
             Assert.That(names, Does.Not.Contain("EyeBlink"));
         }
 
+        // The hierarchy is renamed last, so the key animations and every other path the build wrote still resolve.
+        [Test]
+        public void NdmfEncrypt_RenamesTheHierarchyAndKeepsEveryAnimationPathResolvable()
+        {
+            Fixture fixture = CreateFixture("DeferredHierarchy");
+            SetSerializedField(fixture.Protector, "obfuscateHierarchy", true);
+            SetSerializedField(fixture.Protector, "preserveMmd", false);
+            Transform body = fixture.Avatar.transform.Find("Body");
+            DeferredPass deferred = fixture.Protector.EncryptWithoutObfuscation();
+            AnimatorController fx = Pipeline.GetFx(fixture.Avatar);
+            int Resolved() => fx.animationClips.Distinct()
+                .SelectMany(c => AnimationUtility.GetCurveBindings(c).Concat(AnimationUtility.GetObjectReferenceCurveBindings(c)))
+                .Count(b => AnimationUtility.GetAnimatedObject(fixture.Avatar, b) != null);
+            int resolvedBefore = Resolved();
+
+            deferred.Run(fixture.Avatar);
+
+            Assert.That(body.name, Is.Not.EqualTo("Body"));
+            Assert.That(resolvedBefore, Is.GreaterThan(0));
+            Assert.That(Resolved(), Is.EqualTo(resolvedBefore));
+            Assert.That(fx.animationClips.SelectMany(AnimationUtility.GetCurveBindings).Any(b => b.path == "Body"), Is.False);
+        }
+
+        // ShellProtector's own key parameters and salt are sent by the OSC app by name, so the parameter obfuscation keeps them.
+        [Test]
+        public void NdmfEncrypt_ObfuscatesUserParametersAndKeepsTheKeyParameters()
+        {
+            Fixture fixture = CreateFixture("DeferredParameters");
+            SetSerializedField(fixture.Protector, "obfuscateParameters", true);
+            DeferredPass deferred = fixture.Protector.EncryptWithoutObfuscation();
+            AnimatorController fx = Pipeline.GetFx(fixture.Avatar);
+            fx.AddParameter("UserToggle", AnimatorControllerParameterType.Bool);
+            var driver = fx.layers[0].stateMachine.AddState("Driver").AddStateMachineBehaviour<VRC.SDK3.Avatars.Components.VRCAvatarParameterDriver>();
+            driver.parameters = new List<VRC_AvatarParameterDriver.Parameter>
+            {
+                new VRC_AvatarParameterDriver.Parameter { type = VRC_AvatarParameterDriver.ChangeType.Set, name = "UserToggle", value = 1 }
+            };
+            var descriptor = fixture.Avatar.GetComponent<VRCAvatarDescriptor>();
+            string[] expressionBefore = descriptor.expressionParameters.parameters.Select(p => p.name).ToArray();
+            string[] fxBefore = fx.parameters.Select(p => p.name).Where(n => n != "UserToggle").ToArray();
+
+            deferred.Run(fixture.Avatar);
+
+            Assert.That(descriptor.expressionParameters.parameters.Select(p => p.name), Is.EqualTo(expressionBefore));
+            Assert.That(fx.parameters.Select(p => p.name), Is.SupersetOf(fxBefore));
+            Assert.That(fx.parameters.Select(p => p.name), Does.Not.Contain("UserToggle"));
+            Assert.That(driver.parameters[0].name, Is.Not.EqualTo("UserToggle"));
+            Assert.That(fx.parameters.Select(p => p.name), Does.Contain(driver.parameters[0].name));
+        }
+
         // Avatar Optimizer's automatic mesh merging replaces the renderers it merges before the obfuscation runs.
         [Test]
         public void NdmfEncrypt_WarnsWhenARendererIsGoneBeforeTheObfuscation()

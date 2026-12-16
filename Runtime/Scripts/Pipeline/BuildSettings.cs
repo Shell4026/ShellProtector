@@ -30,6 +30,12 @@ namespace Shell.Protector
         public bool ObfuscateMaterials { get; set; }
         // Mix a per-build 32-bit secret stored in mesh UV7 into the encryption key.
         public bool BindMeshSecret { get; set; } = true;
+        // Rename the avatar's GameObjects at the end of the NDMF build (HierarchyObfuscator). The manual build skips it.
+        public bool ObfuscateHierarchy { get; set; }
+        // Rename the parameters the avatar itself writes at the end of the NDMF build (ParameterObfuscator).
+        public bool ObfuscateParameters { get; set; }
+        // Exact names, or prefixes ending in '*', that ParameterObfuscator keeps.
+        public List<string> ParameterExclusions { get; set; } = new List<string>();
         public List<Material> Materials { get; set; } = new List<Material>();
         public Dictionary<Material, ShellProtector.MatOption> MaterialOptions { get; set; } = new Dictionary<Material, ShellProtector.MatOption>();
         public List<SkinnedMeshRenderer> ObfuscationRenderers { get; set; } = new List<SkinnedMeshRenderer>();

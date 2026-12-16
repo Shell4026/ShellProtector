@@ -365,6 +365,23 @@ namespace Shell.Protector
                 pipeline.ObfuscateBlendShapes(false);
             using (pipeline.timings.Measure("meshsecret"))
                 pipeline.BindMeshSecrets();
+            if (settings.ObfuscateParameters)
+            {
+                using (pipeline.timings.Measure("parameters"))
+                {
+                    int renamed = ParameterObfuscator.Obfuscate(avatar, settings.UserKey, settings.ParameterExclusions, result.clipCopies, pipeline.paths, pipeline.writer);
+                    Debug.LogFormat("[ShellProtector] Renamed {0} parameter(s).", renamed);
+                }
+            }
+            // Last: every step before it finds the renderers and writes animation paths by their original names.
+            if (settings.ObfuscateHierarchy)
+            {
+                using (pipeline.timings.Measure("hierarchy"))
+                {
+                    int renamed = HierarchyObfuscator.Obfuscate(avatar, settings.PreserveMMD, result.clipCopies, pipeline.paths, pipeline.writer);
+                    Debug.LogFormat("[ShellProtector] Renamed {0} object(s) in the hierarchy.", renamed);
+                }
+            }
             using (pipeline.timings.Measure("save"))
                 AssetDatabase.SaveAssets();
             Debug.LogFormat("[ShellProtector] Deferred pass {0}: {1}", avatar.name, pipeline.timings);

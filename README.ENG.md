@@ -31,6 +31,8 @@ If someone rips the avatar from the cache, its textures come out as noise, so th
 - Optional emission map encryption. Selected maps emit no light until the password is correct.
 - Fallback textures. Viewers whose Safety settings block shaders, or who see the avatar before it is decrypted, get a low-resolution texture instead of noise.
 - BlendShape obfuscation. BlendShape names on the selected meshes are made unreadable.
+- Hierarchy obfuscation (optional, experimental). Every object of the avatar gets an unreadable name when it is uploaded.
+- Parameter obfuscation (optional, experimental). The parameters the avatar changes itself get unreadable names when it is uploaded. Parameters that only come in through OSC, such as face tracking, keep their names.
 - With Modular Avatar (NDMF), the avatar is encrypted automatically on upload, and the original avatar stays untouched.
 
 ## Requirements
@@ -132,6 +134,25 @@ Viewers whose Safety settings disable shaders see a small fallback texture inste
 ### Material obfuscation (experimental)
 
 Works only with Poiyomi and is on by default. A locked Poiyomi shader bakes the values of the properties that aren't animated into its code, so the material's copies are never used, but a ripped material still shows every setting. This option resets those values on encrypted materials to the shader defaults, and removes values the shader doesn't have along with Thry's tag listing the enabled features. Values the shader actually reads, such as render settings and properties marked as animated, are kept.
+
+### Hierarchy obfuscation (experimental)
+
+Off by default. When the avatar is uploaded or enters Play mode, after every other tool (Modular Avatar, VRCFury, Avatar Optimizer and others), every GameObject of the avatar gets a random name. Animation paths, avatar masks, VRC Animator Play Audio paths and the humanoid Avatar are rebuilt for the new names. A ripped avatar keeps only meaningless names, which makes it harder to fit outfits to its bones or edit it.
+
+- It doesn't apply to the copy that manual encryption (the Encrypt button) creates.
+- With **Preserve MMD BlendShapes** on, the root's `Body`, which MMD worlds find by path, keeps its name.
+- Objects under a child Animator keep their names, so that Animator's animation paths stay valid.
+- Gimmicks that find objects by name at runtime may stop working.
+
+### Parameter obfuscation (experimental)
+
+Off by default. When the avatar is uploaded or enters Play mode, after every other tool, the parameters the avatar writes itself are renamed to names derived from the password. The menus, Expression Parameters, the animators (transition conditions, blend trees, state parameters), Parameter Drivers, animations that drive parameters, PhysBones, Contact Receivers and VRC Raycasts are rewritten together.
+
+- A parameter that no menu, Parameter Driver, animation, PhysBone, Contact Receiver or Raycast writes gets its value from OSC or VRChat, so it keeps its name. OSC inputs such as face tracking (VRCFaceTracking) or heart rate fall under this.
+- VRChat's built-in parameters, ShellProtector's key parameters and parameters starting with `FT/`, `v2/` or `bHapticsOSC_` keep their names too.
+- Add parameters that the avatar writes and an OSC app reads (haptics, OSCLeash, …) to **Parameters to keep**. End a name with `*` to keep every parameter that starts with it. A PhysBone's or Contact's parameter is kept together with the parameters derived from it, such as `_IsGrabbed`.
+- The same password gives the same names on every upload, so saved parameter values are kept. Changing the password resets them once.
+- It isn't applied to the copy made by the manual Encrypt button.
 
 ### Emission encryption
 

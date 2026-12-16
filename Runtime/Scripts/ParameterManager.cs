@@ -36,6 +36,22 @@ public static class ParameterManager
     public static string GetBurstKeyName(UserKey key) => key.ObfuscateParameter("burst_key");
     public static string GetIsLocalName() => "IsLocal";
 
+    // Every parameter name a build of this key can add, for ParameterObfuscator to leave alone: the OSC app sends them by
+    // these names. Keep in sync with the names above and AnimatorManager's key_weight / decoy_N.
+    public static HashSet<string> GetOwnParameterNames(UserKey key)
+    {
+        const int maxIndex = 64;
+        var names = new HashSet<string> { GetIsLocalName() };
+        foreach (string single in new[] { "pkey", "encrypt_lock", "sync_lock", "broadcast_key", "burst_key", "key_weight" })
+            names.Add(key.ObfuscateParameter(single));
+        foreach (string indexed in new[] { "pkey", "key", "saved_key", "encrypt_switch", "sync_switch", "decoy_" })
+        {
+            for (int i = 0; i < maxIndex; ++i)
+                names.Add(key.ObfuscateParameter(indexed + i));
+        }
+        return names;
+    }
+
 
     public static VRCExpressionParameters AddKeyParameter(VRCExpressionParameters vrcParameters, int keyLength, int syncSize, UserKey key)
     {

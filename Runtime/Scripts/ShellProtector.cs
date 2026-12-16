@@ -126,6 +126,11 @@ namespace Shell.Protector
         [SerializeField] bool obfuscateMaterials = true;
         // Binds texture decryption to a per-build 32-bit secret stored in mesh UV7 (MeshSecretBinder).
         [SerializeField] bool bindMeshSecret = true;
+        // Renames the avatar's GameObjects when it is uploaded (HierarchyObfuscator).
+        [SerializeField] bool obfuscateHierarchy;
+        // Renames the parameters the avatar itself writes when it is uploaded (ParameterObfuscator).
+        [SerializeField] bool obfuscateParameters;
+        [SerializeField] List<string> parameterObfuscationExclusions = new List<string>();
 
         public static readonly string[] FilterStrings = new string[2] { "Point", "Bilinear" };
         public static readonly string[] FallbackStrings = new string[8] { "white", "black", "4x4", "8x8", "16x16", "32x32", "64x64", "128x128" };
@@ -303,6 +308,9 @@ namespace Shell.Protector
                 TurnOnAllSafetyFallback = turnOnAllSafetyFallback,
                 ObfuscateMaterials = obfuscateMaterials,
                 BindMeshSecret = bindMeshSecret,
+                ObfuscateHierarchy = obfuscateHierarchy,
+                ObfuscateParameters = obfuscateParameters,
+                ParameterExclusions = new List<string>(parameterObfuscationExclusions ?? new List<string>()),
                 Materials = GetMaterials(),
                 MaterialOptions = new Dictionary<Material, MatOption>(materialOptions),
                 ObfuscationRenderers = new List<SkinnedMeshRenderer>(obfuscationRenderers)

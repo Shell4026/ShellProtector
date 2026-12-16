@@ -135,7 +135,14 @@ namespace Shell.Protector
             { "This menu isn't in the avatar's Expressions Menu, so the ShellProtector menu won't appear. Choose a menu under the avatar's menu or leave it empty.", "이 메뉴는 아바타의 Expressions Menu 안에 없어서 ShellProtector 메뉴가 나타나지 않습니다. 아바타 메뉴 아래의 메뉴를 고르거나 비워두세요." },
             { "This menu is full. Modular Avatar will move the extra controls into a 'More' submenu.", "이 메뉴는 가득 찼습니다. Modular Avatar가 넘치는 항목을 'More' 하위 메뉴로 옮깁니다." },
             { "Bind decryption to mesh UV7", "메시 UV7 시크릿 바인딩" },
-            { "Stores a per-build secret in mesh UV7 so textures fail to decrypt on plain quads or without the avatar's mesh.", "빌드마다 생성한 시크릿을 메시 UV7에 기록해, 아바타 메시가 없거나 단순 Quad로 텍스쳐를 구우려 하면 복호화에 실패하게 만듭니다." }
+            { "Stores a per-build secret in mesh UV7 so textures fail to decrypt on plain quads or without the avatar's mesh.", "빌드마다 생성한 시크릿을 메시 UV7에 기록해, 아바타 메시가 없거나 단순 Quad로 텍스쳐를 구우려 하면 복호화에 실패하게 만듭니다." },
+            { "Hierarchy obfuscation (experimental)", "하이어라키 난독화 (실험적)" },
+            { "Renames every GameObject of the avatar and rewrites the animation paths, so a ripped avatar has meaningless names.", "아바타의 모든 GameObject 이름을 바꾸고 애니메이션 경로를 함께 수정해, 리핑된 아바타에는 의미 없는 이름만 남게 합니다." },
+            { "Applied only when the avatar is uploaded or enters Play mode, after every other tool.", "업로드하거나 플레이 모드에 들어갈 때, 다른 모든 툴이 끝난 뒤에만 적용됩니다." },
+            { "Parameter obfuscation (experimental)", "파라미터 난독화 (실험적)" },
+            { "Renames the parameters the avatar itself changes. Parameters only OSC or VRChat set, such as face tracking, keep their names.", "아바타가 스스로 값을 바꾸는 파라미터의 이름을 바꿉니다. 페이스 트래킹처럼 OSC나 VRChat만 값을 넣는 파라미터는 이름을 유지합니다." },
+            { "Add the parameters an OSC app reads, such as haptics or leash parameters. End a name with * to keep every parameter that starts with it.", "햅틱이나 리쉬처럼 OSC 앱이 읽어가는 파라미터를 추가하세요. 이름 끝에 *를 붙이면 그 이름으로 시작하는 파라미터를 모두 유지합니다." },
+            { "Parameters to keep", "유지할 파라미터" }
         };
 
             var jpStrings = new Dictionary<string, string>()
@@ -253,7 +260,14 @@ namespace Shell.Protector
             { "This menu isn't in the avatar's Expressions Menu, so the ShellProtector menu won't appear. Choose a menu under the avatar's menu or leave it empty.", "このメニューはアバターのExpressions Menuに含まれていないため、ShellProtectorメニューは表示されません。アバターのメニュー内のメニューを選ぶか、空にしてください。" },
             { "This menu is full. Modular Avatar will move the extra controls into a 'More' submenu.", "このメニューは満杯です。Modular Avatarがあふれた項目を「More」サブメニューに移動します。" },
             { "Bind decryption to mesh UV7", "メッシュUV7シークレット結合" },
-            { "Stores a per-build secret in mesh UV7 so textures fail to decrypt on plain quads or without the avatar's mesh.", "ビルドごとのシークレットをメッシュのUV7に書き込み、アバターメッシュなしや単純なQuadでのテクスチャベイクでは復号に失敗させます。" }
+            { "Stores a per-build secret in mesh UV7 so textures fail to decrypt on plain quads or without the avatar's mesh.", "ビルドごとのシークレットをメッシュのUV7に書き込み、アバターメッシュなしや単純なQuadでのテクスチャベイクでは復号に失敗させます。" },
+            { "Hierarchy obfuscation (experimental)", "ヒエラルキー難読化（実験的）" },
+            { "Renames every GameObject of the avatar and rewrites the animation paths, so a ripped avatar has meaningless names.", "アバターのすべてのGameObjectの名前を変え、アニメーションのパスも書き換えて、リッピングされたアバターに意味のない名前だけが残るようにします。" },
+            { "Applied only when the avatar is uploaded or enters Play mode, after every other tool.", "アップロード時またはPlayモードに入るとき、ほかのすべてのツールの後にだけ適用されます。" },
+            { "Parameter obfuscation (experimental)", "パラメーター難読化（実験的）" },
+            { "Renames the parameters the avatar itself changes. Parameters only OSC or VRChat set, such as face tracking, keep their names.", "アバター自身が値を変えるパラメーターの名前を変えます。フェイストラッキングのようにOSCやVRChatだけが値を入れるパラメーターは名前を維持します。" },
+            { "Add the parameters an OSC app reads, such as haptics or leash parameters. End a name with * to keep every parameter that starts with it.", "ハプティクスやリードのようにOSCアプリが読み取るパラメーターを追加してください。名前の末尾に*を付けると、その名前で始まるパラメーターをすべて維持します。" },
+            { "Parameters to keep", "維持するパラメーター" }
         };
 
             languageMap.Add("kor", koreanStrings);
