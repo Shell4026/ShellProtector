@@ -424,8 +424,9 @@ namespace Shell.Protector
                     Lang("Adds a VRC menu with a Key Broadcast toggle and a one-shot Sync Once button. Costs no extra sync bits."));
                 enableBroadcastControl.boolValue = EditorGUILayout.Toggle(broadcastLabel, enableBroadcastControl.boolValue);
             }
+            // Components added before 3.1.0 keep their serialized sync speed of 1.
             if (syncSize.intValue < 2)
-                Hint(Lang("Key broadcast control requires sync speed 2 or higher."));
+                EditorGUILayout.HelpBox(Lang("At sync speed 1 the key is sent to everyone in the instance for as long as the OSC program is running, and the Key Broadcast menu isn't available. Use sync speed 2 or higher to control when the key is sent."), MessageType.Warning);
             else if (enableBroadcastControl.boolValue)
             {
                 Hint(Lang("Your own view stays unlocked even while broadcast is off. Sync Once sends the key once and clears the synced parameters."));
