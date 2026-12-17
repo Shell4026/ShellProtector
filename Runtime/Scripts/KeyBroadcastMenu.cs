@@ -154,14 +154,15 @@ namespace Shell.Protector
                     maParams = holder.AddComponent<ModularAvatarParameters>();
                 if (maParams.parameters == null)
                     maParams.parameters = new List<ParameterConfig>();
-                AddModularAvatarParameter(maParams.parameters, ParameterManager.GetBroadcastKeyName(key), 1f);
-                AddModularAvatarParameter(maParams.parameters, ParameterManager.GetBurstKeyName(key), 0f);
+                // Saved, or every avatar load would broadcast the key again until the wearer turns it off.
+                AddModularAvatarParameter(maParams.parameters, ParameterManager.GetBroadcastKeyName(key), 1f, saved: true);
+                AddModularAvatarParameter(maParams.parameters, ParameterManager.GetBurstKeyName(key), 0f, saved: false);
             }
 
             return installer;
         }
 
-        static void AddModularAvatarParameter(List<ParameterConfig> parameters, string name, float defaultValue)
+        static void AddModularAvatarParameter(List<ParameterConfig> parameters, string name, float defaultValue, bool saved)
         {
             if (parameters.Any(p => p.nameOrPrefix == name))
                 return;
@@ -173,7 +174,7 @@ namespace Shell.Protector
                 isPrefix = false,
                 syncType = ParameterSyncType.Bool,
                 localOnly = true,
-                saved = false,
+                saved = saved,
                 defaultValue = defaultValue
             });
         }

@@ -144,7 +144,8 @@ public static class ParameterManager
         AddIfMissing(list, new VRCExpressionParameters.Parameter
         {
             name = GetBroadcastKeyName(key),
-            saved = false,
+            // Saved, or every avatar load would broadcast the key again until the wearer turns it off.
+            saved = true,
             networkSynced = false,
             valueType = VRCExpressionParameters.ValueType.Bool,
             defaultValue = 1.0f

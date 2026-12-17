@@ -776,8 +776,10 @@ namespace Shell.Protector.Tests.Integration
             var broadcast = snapshot.Single(p => p.Name == ParameterManager.GetBroadcastKeyName(key));
             var burst = snapshot.Single(p => p.Name == ParameterManager.GetBurstKeyName(key));
             Assert.That(broadcast.NetworkSynced, Is.False);
+            Assert.That(broadcast.Saved, Is.True);
             Assert.That(broadcast.DefaultValue, Is.EqualTo(1f));
             Assert.That(burst.NetworkSynced, Is.False);
+            Assert.That(burst.Saved, Is.False);
             Assert.That(burst.DefaultValue, Is.EqualTo(0f));
 
             Transform menuObj = encryptedAvatar.transform.Find(KeyBroadcastMenu.InstallerObjectName);
@@ -904,6 +906,9 @@ namespace Shell.Protector.Tests.Integration
                 Assert.That(snapshot.Count(p => p.Name == ParameterManager.GetBurstKeyName(key)), Is.EqualTo(1));
                 Assert.That(snapshot.Single(p => p.Name == ParameterManager.GetBroadcastKeyName(key)).NetworkSynced, Is.False);
                 Assert.That(snapshot.Single(p => p.Name == ParameterManager.GetBurstKeyName(key)).NetworkSynced, Is.False);
+                Assert.That(snapshot.Single(p => p.Name == ParameterManager.GetBroadcastKeyName(key)).Saved, Is.True,
+                    "Key Broadcast must keep the wearer's choice across avatar loads.");
+                Assert.That(snapshot.Single(p => p.Name == ParameterManager.GetBurstKeyName(key)).Saved, Is.False);
 
                 AnimatorController fx = descriptor.baseAnimationLayers[4].animatorController as AnimatorController;
                 Assert.That(fx, Is.Not.Null);
