@@ -544,7 +544,7 @@ namespace Shell.Protector
         void DrawEncrypt()
         {
 #if MODULAR_AVATAR
-            EditorGUILayout.HelpBox(Lang("Modular avatars exist. It is automatically encrypted on upload."), MessageType.Info);
+            EditorGUILayout.HelpBox(Lang("Modular Avatar is installed. The avatar is encrypted automatically on upload."), MessageType.Info);
 #else
             using (new EditorGUI.DisabledScope(!CanEncrypt()))
             {
