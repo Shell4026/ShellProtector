@@ -355,7 +355,7 @@ namespace Shell.Protector
                 case MaterialIssues.Issue.EmptyMainTexture: return "There are materials without a main texture.";
                 case MaterialIssues.Issue.MainTextureNotTexture2D: return "There are main textures that are not Texture2D.";
                 case MaterialIssues.Issue.UnsupportedMainTextureFormat: return "There are textures in an unsupported format.";
-                case MaterialIssues.Issue.OddMainTextureSize: return "There are textures whose size is not a multiple of 2.";
+                case MaterialIssues.Issue.OddMainTextureSize: return "There are textures whose size is not supported.";
                 default: return "";
             }
         }
