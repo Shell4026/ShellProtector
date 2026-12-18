@@ -100,6 +100,12 @@ namespace Shell.Protector
                 Debug.LogError(source.name + ": can't find expressionParmeters!");
                 return false;
             }
+            // Only manual encryption needs one here: the NDMF build gets an FX controller from NDMF.
+            if (request.Clone && GetFx(source) == null)
+            {
+                Debug.LogError(source.name + ": can't find the FX animator controller!");
+                return false;
+            }
 
             Debug.Log("AssetDir: " + settings.AssetDir);
             CleanOutdatedOutputs();

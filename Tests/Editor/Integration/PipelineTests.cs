@@ -980,6 +980,62 @@ namespace Shell.Protector.Tests.Integration
                 "UV7 secret must still be bound when an optimizer cloned the encrypted material.");
         }
 
+        [Test]
+        public void InPlaceEncrypt_RewritesAnimationsOfAnAvatarUnderAnotherObject()
+        {
+            Fixture fixture = CreateFixture("Nested");
+            GameObject group = new GameObject("Group");
+            sceneObjects.Add(group);
+            fixture.Avatar.transform.SetParent(group.transform, false);
+            AnimatorController fx = Pipeline.GetFx(fixture.Avatar);
+            fx.AddLayer("Smile");
+            fx.layers.Last().stateMachine.AddState("Smile").motion = CreateBlendShapeClip("Nested");
+            AssetDatabase.SaveAssets();
+
+            GameObject avatar = fixture.Protector.Encrypt(true);
+
+            EditorCurveBinding[] bindings = Pipeline.GetFx(avatar).animationClips.SelectMany(AnimationUtility.GetCurveBindings)
+                .Where(b => b.propertyName.StartsWith("material.") || b.propertyName.StartsWith("blendShape."))
+                .ToArray();
+            Assert.That(bindings.Any(b => b.propertyName.StartsWith("blendShape.")), Is.True);
+            Assert.That(bindings.Select(b => b.path), Has.All.EqualTo("Body"));
+            Assert.That(bindings.Any(b => b.propertyName == "blendShape.Smile"), Is.False);
+        }
+
+        [Test]
+        public void ManualEncrypt_StopsBeforeCopyingAnAvatarWithoutFxController()
+        {
+            Fixture fixture = CreateFixture("NoFx");
+            VRCAvatarDescriptor descriptor = fixture.Avatar.GetComponent<VRCAvatarDescriptor>();
+            descriptor.baseAnimationLayers[4].animatorController = null;
+            int objectCount = Object.FindObjectsOfType<Transform>(true).Length;
+
+            LogAssert.Expect(LogType.Error, fixture.Avatar.name + ": can't find the FX animator controller!");
+            GameObject encryptedAvatar = fixture.Protector.Encrypt(false);
+
+            Assert.That(encryptedAvatar, Is.Null);
+            Assert.That(fixture.Avatar.activeSelf, Is.True);
+            Assert.That(Object.FindObjectsOfType<Transform>(true).Length, Is.EqualTo(objectCount));
+        }
+
+        [Test]
+        public void ManualEncrypt_GivesASmallMainTextureInAnotherSlotTheEncryptionFallback()
+        {
+            Fixture fixture = CreateFixture("SmallOutline");
+            Texture2D small = TestAssetScope.CreatePatternTexture(64, 64, TextureFormat.RGBA32, true);
+            small.name = "SmallOutlineTexture";
+            small = AssetDatabase.LoadAssetAtPath<Texture2D>(TestAssetScope.CreateAsset(small, "SmallOutline/small.asset"));
+            fixture.Material.mainTexture = small;
+            fixture.Material.SetTexture("_OutlineTex", small);
+
+            LogAssert.Expect(LogType.Error, "Failed to generate fallback texture: " + small.name);
+            GameObject encryptedAvatar = fixture.Protector.Encrypt(false);
+            sceneObjects.Add(encryptedAvatar);
+
+            Material encryptedMaterial = encryptedAvatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>().sharedMaterial;
+            Assert.That(encryptedMaterial.GetTexture("_OutlineTex").name, Is.EqualTo("encryption_fallback"));
+        }
+
         private Fixture CreateFixture(string name, string assetDir = TestAssetScope.GeneratedRoot)
         {
             Texture2D texture = TestAssetScope.CreatePatternTexture(128, 128, TextureFormat.RGBA32, true);
