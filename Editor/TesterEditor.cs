@@ -57,7 +57,7 @@ namespace Shell.Protector
             GUILayout.Space(10);
 
             GUILayout.Label(Lang("If it looks like its original appearance when pressed, it's a success."));
-            GUILayout.Label(Lang("It looks strange, try restarting Unity and checking back."));
+            GUILayout.Label(Lang("If it looks strange, restart Unity and check again."));
             if (GUILayout.Button(Lang("Check encryption success")))
                 root.CheckEncryption();
             GUILayout.Label(Lang("Press it before uploading."));
