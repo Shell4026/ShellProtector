@@ -523,7 +523,7 @@ namespace Shell.Protector
 
             EditorGUILayout.Space(10);
             GUILayout.Label(Lang("Output"), EditorStyles.boldLabel);
-            var deleteLabel = new GUIContent(Lang("Clean the output folder"), Lang("Delete folders that already exists when at creation time"));
+            var deleteLabel = new GUIContent(Lang("Clean the output folder"), Lang("Delete folders that already exist at creation time"));
             deleteFolders.boolValue = EditorGUILayout.Toggle(deleteLabel, deleteFolders.boolValue);
             if (GUILayout.Button(Lang("Delete previously encrypted files") + String.Format(" ({0})", root.GetEncryptedFoldersCount())))
             {
@@ -666,7 +666,7 @@ namespace Shell.Protector
             var av3 = gameobject != null ? gameobject.GetComponent<VRCAvatarDescriptor>() : null;
             if (av3 == null)
             {
-                ErrorWindow.ShowWindow("Can't find avatar decriptor!", Color.white);
+                ErrorWindow.ShowWindow("Can't find avatar descriptor!", Color.white);
                 return;
             }
 
