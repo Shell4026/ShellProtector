@@ -444,8 +444,13 @@ namespace Shell.Protector
 
         private static void AddParameterIfMissing(AnimatorController anim, AnimatorControllerParameter parameter)
         {
-            if (anim.parameters.Any(p => p.name == parameter.name))
+            AnimatorControllerParameter existing = anim.parameters.FirstOrDefault(p => p.name == parameter.name);
+            if (existing != null)
+            {
+                if (existing.type != parameter.type)
+                    Debug.LogWarningFormat("[ShellProtector] {0}: the parameter {1} is {2}, but the key layers use it as {3}.", anim.name, parameter.name, existing.type, parameter.type);
                 return;
+            }
 
             anim.AddParameter(parameter);
         }
