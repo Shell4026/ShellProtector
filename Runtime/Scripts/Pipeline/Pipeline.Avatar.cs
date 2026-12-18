@@ -6,7 +6,7 @@ using UnityEditor.Animations;
 using UnityEngine;
 using VRC.SDK3.Avatars.Components;
 
-#if MODULAR
+#if MODULAR_AVATAR
 using nadena.dev.modular_avatar.core;
 #endif
 
@@ -247,7 +247,7 @@ namespace Shell.Protector
             if (layerCopies == null)
                 return false;
 
-#if MODULAR
+#if MODULAR_AVATAR
             // Copied separately from the layers: a merged animator that is also a layer must not get the key layers.
             var mergeAnimators = Avatar.GetComponentsInChildren<ModularAvatarMergeAnimator>(true);
             AnimatorController[] mergeCopies = AnimatorManager.DuplicateAnimators(mergeAnimators.Select(m => m.animator).ToArray(), paths, writer);
@@ -419,7 +419,7 @@ namespace Shell.Protector
             var childRenderers = Avatar.GetComponentsInChildren<SkinnedMeshRenderer>();
             var obfuscatedRenderers = new HashSet<SkinnedMeshRenderer>();
 
-#if MODULAR
+#if MODULAR_AVATAR
             //Check localblendshape is empty in MA Blendshape Sync
             var maBlendshapeSyncs = Avatar.GetComponentsInChildren<ModularAvatarBlendshapeSync>(true);
             foreach (var maBlendshapeSync in maBlendshapeSyncs)
@@ -466,7 +466,7 @@ namespace Shell.Protector
                     selectRenderer.SetBlendShapeWeight(i, weights[obList[i]]);
                 }
                 /////////////////////////////////
-#if MODULAR
+#if MODULAR_AVATAR
                 //Change MA Blendshape Sync component
                 foreach (var maBlendshapeSync in maBlendshapeSyncs)
                 {
@@ -542,7 +542,7 @@ namespace Shell.Protector
                         controllers.Add(ac);
                 }
             }
-#if MODULAR
+#if MODULAR_AVATAR
             if (request.Clone)
             {
                 foreach (var maMergeAnim in Avatar.GetComponentsInChildren<ModularAvatarMergeAnimator>(true))

@@ -130,7 +130,7 @@ namespace Shell.Protector
             currentVersion = VersionManager.GetInstance().GetVersion();
 
             shaders = AssetManager.GetInstance().CheckShader();
-            AssetManager.GetInstance().CheckModular();
+            //AssetManager.GetInstance().CheckModular();
         }
 
         ReorderableList CreateList(string propertyName, string header)
@@ -543,7 +543,7 @@ namespace Shell.Protector
         // With Modular Avatar the avatar is encrypted on upload, so manual encryption is only a test tool under Debug.
         void DrawEncrypt()
         {
-#if MODULAR
+#if MODULAR_AVATAR
             EditorGUILayout.HelpBox(Lang("Modular avatars exist. It is automatically encrypted on upload."), MessageType.Info);
 #else
             using (new EditorGUI.DisabledScope(!CanEncrypt()))
@@ -585,7 +585,7 @@ namespace Shell.Protector
                 : Lang("The report leaves out the avatar's key bytes."));
             GUILayout.Space(10);
 
-#if MODULAR
+#if MODULAR_AVATAR
             using (new EditorGUI.DisabledScope(!CanEncrypt()))
             {
                 if (GUILayout.Button(Lang("Manual Encrypt! (for testing)")))
@@ -638,7 +638,7 @@ namespace Shell.Protector
         List<string> DetectedTools()
         {
             var detected = new List<string>(shaders);
-#if MODULAR
+#if MODULAR_AVATAR
             detected.Add("Modular Avatar");
 #endif
             return detected;

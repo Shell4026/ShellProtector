@@ -6,7 +6,7 @@ using UnityEngine;
 using VRC.SDK3.Avatars.Components;
 using VRC.SDK3.Avatars.ScriptableObjects;
 
-#if MODULAR
+#if MODULAR_AVATAR
 using nadena.dev.modular_avatar.core;
 #endif
 
@@ -72,7 +72,7 @@ namespace Shell.Protector
 
             VRCExpressionsMenu menu = CreateMenuAsset(key, paths, writer, saveAsAsset);
 
-#if MODULAR
+#if MODULAR_AVATAR
             if (useModularAvatar)
             {
                 AttachModularAvatarInstaller(avatar, menu, key, installTarget);
@@ -93,7 +93,7 @@ namespace Shell.Protector
             var descriptor = avatar.GetComponent<VRCAvatarDescriptor>();
             if (descriptor != null && ContainsMenu(descriptor.expressionsMenu, target))
                 return true;
-#if MODULAR
+#if MODULAR_AVATAR
             foreach (ModularAvatarMenuInstaller installer in avatar.GetComponentsInChildren<ModularAvatarMenuInstaller>(true))
             {
                 if (installer.gameObject.name != InstallerObjectName && ContainsMenu(installer.menuToAppend, target))
@@ -128,7 +128,7 @@ namespace Shell.Protector
             return false;
         }
 
-#if MODULAR
+#if MODULAR_AVATAR
         public static ModularAvatarMenuInstaller AttachModularAvatarInstaller(GameObject avatar, VRCExpressionsMenu menu, UserKey key = null,
             VRCExpressionsMenu installTarget = null)
         {

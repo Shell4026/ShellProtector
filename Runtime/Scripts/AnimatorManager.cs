@@ -148,6 +148,7 @@ namespace Shell.Protector
         public static void CreateKeyAnimations(string animationDir, OutputPaths paths, AssetWriter writer, GameObject[] objs, UserKey key = null, ShaderObfuscation obfuscation = null)
         {
             obfuscation = obfuscation ?? ShaderObfuscation.Identity;
+            /*
             if (key == null)
             {
                 string[] files = Directory.GetFiles(animationDir);
@@ -171,6 +172,7 @@ namespace Shell.Protector
                 }
                 return;
             }
+            */
 
             for (int n = 0; n < ShaderObfuscation.KeyCount; ++n)
             {

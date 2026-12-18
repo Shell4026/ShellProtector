@@ -57,7 +57,7 @@ namespace Shell.Protector
         [SerializeField] VRCAvatarDescriptor descriptor;
 
         public string AssetDir { get => assetDir; set => assetDir = value; }
-        public string FixedPassword { get => fixedPassword; set => fixedPassword = value; }
+        //public string FixedPassword { get => fixedPassword; set => fixedPassword = value; }
         public string UserPassword { get => userPassword; set => userPassword = value; }
         public string ParameterSalt { get => parameterSalt; set => parameterSalt = value; }
         public int LanguageIndex { get => languageIndex; set => languageIndex = value; }

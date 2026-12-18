@@ -88,7 +88,7 @@ namespace Shell.Protector
             report.AppendLine("Detected: " + string.Join(", ", detectedShaders));
 
             string symbols = PlayerSettings.GetScriptingDefineSymbolsForGroup(EditorUserBuildSettings.selectedBuildTargetGroup);
-            var defines = symbols.Split(';').Where(s => s == "MODULAR" || s == "LILTOON" || s.StartsWith("POIYOMI") || s == "LILTOON_DISABLE_OPTIMIZATION");
+            var defines = symbols.Split(';').Where(s => s == "LILTOON" || s.StartsWith("POIYOMI") || s == "LILTOON_DISABLE_OPTIMIZATION");
             report.AppendLine("Defines: " + string.Join(", ", defines));
             // Off: a material whose shader variant failed to compile renders with the closest variant that compiled (for
             // an encrypted texture, possibly another format's decoder) instead of pink.

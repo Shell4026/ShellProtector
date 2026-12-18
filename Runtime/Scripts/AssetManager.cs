@@ -130,12 +130,14 @@ namespace Shell.Protector
 
             return availableShaders;
         }
+        /*
         public static bool NamespaceExists(string namespaceName)
         {
             return AppDomain.CurrentDomain.GetAssemblies()
                 .SelectMany(t => t.GetTypes())
                 .Any(t => String.Equals(t.Namespace, namespaceName, StringComparison.Ordinal));
         }
+        */
         public static bool ClassExists(string className)
         {
             return AppDomain.CurrentDomain.GetAssemblies()
@@ -143,6 +145,7 @@ namespace Shell.Protector
                 .Any(t => t.FullName == className);
         }
 
+        /*
         public void CheckModular()
         {
             string symbols = PlayerSettings.GetScriptingDefineSymbolsForGroup(EditorUserBuildSettings.selectedBuildTargetGroup);
@@ -164,6 +167,7 @@ namespace Shell.Protector
                 PlayerSettings.SetScriptingDefineSymbolsForGroup(EditorUserBuildSettings.selectedBuildTargetGroup, symbols);
             }
         }
+        */
 
         public void ResetDefine()
         {
