@@ -58,7 +58,7 @@ namespace Shell.Protector
             float4 _EncryptTex0_TexelSize;
             int ") + Obfuscation.PasswordHash + ";\n";
             const string vertexOut = @"
-			struct VertexOut
+			struct $1
 			{
 				int isDecrypted : SHELL0;
 				nointerpolation uint shellMeshKey : SHELL1;";
@@ -77,7 +77,7 @@ namespace Shell.Protector
                 shaderData = Regex.Replace(shaderData, "UNITY_SAMPLE_TEX2D_SAMPLER\\((.*?), _MainTex", "UNITY_SAMPLE_TEX2D_SAMPLER($1, " + Obfuscation.MipTexture);
                 shaderData = Regex.Replace(shaderData, "float4 frag\\(", includeStr + "\n\t\t\tfloat4 frag(");
                 shaderData = Regex.Replace(shaderData, @"(struct\s+appdata[\r\n]+[ \t]*\{)", "$1\n\t\t\t\tfloat2 shellUvSecret : TEXCOORD7;");
-                shaderData = Regex.Replace(shaderData, "struct VertexOut[\r\n]+[ \t]*\\{", string.Format("{0}\r\n{1}", includeStr, vertexOut));
+                shaderData = Regex.Replace(shaderData, "struct (VertexOut|v2f)[\r\n]+[ \t]*\\{", string.Format("{0}\r\n{1}", includeStr, vertexOut));
                 shaderData = InjectVertexDecryptionState(shaderData);
                 string shaderCode = ShaderCodeNoFilter;
                 if (Filter == 0)
@@ -118,7 +118,7 @@ namespace Shell.Protector
         {
             // Match a complete vertex function, including nested blocks. Other functions
             // (notably Wrapped lighting's RTWrapFunc) also return a variable named o.
-            const string vertexFunction = @"\bVertexOut\s+vert\s*\(\s*(\w+)\s+(\w+)[^)]*\)\s*\{
+            const string vertexFunction = @"\b(?:VertexOut|v2f)\s+vert\s*\(\s*(?:\#[^\r\n]*\s*)*(\w+)\s+(\w+)[^)]*\)\s*\{
                 (?: //[^\r\n]* | /\*[\s\S]*?\*/ | [^{}\/]+ | /(?![/*])
                   | \{ (?<depth>) | \} (?<-depth>) )*
                 (?(depth)(?!)) \}";

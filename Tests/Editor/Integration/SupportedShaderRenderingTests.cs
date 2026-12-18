@@ -84,6 +84,11 @@ namespace Shell.Protector.Tests.Integration
         [TestCase(".poiyomi/Poiyomi Toon", 1)]
         [TestCase(".poiyomi/Poiyomi Toon", 2)]
         [TestCase(".poiyomi/Old Versions/10.0/Poiyomi Toon", 2)]
+        [TestCase(".poiyomi/Old Versions/8.0/Poiyomi Toon", 2)]
+        [TestCase(".poiyomi/Old Versions/8.1/Poiyomi Toon", 2)]
+        [TestCase(".poiyomi/Old Versions/9.0/Poiyomi Toon", 2)]
+        [TestCase(".poiyomi/Old Versions/9.1/Poiyomi Toon", 2)]
+        [TestCase(".poiyomi/Old Versions/9.2/Poiyomi Toon", 2)]
         [TestCase(".poiyomi/Old Versions/9.3/Poiyomi Toon", 2)]
         public void PoiyomiEncryptedMaterial_RendersLikeOriginal(string shaderName, int lightingMode)
         {

@@ -61,6 +61,17 @@ VertexOut vert(appdata v)
                 Is.EqualTo(4), "Each vertex return, including early returns, must carry the mesh secret and decryption state.");
         }
 
+        [TestCase("v2f vert(appdata v)")]
+        [TestCase("VertexOut vert(\n#ifndef POI_TESSELLATED\nappdata v\n#else\ntessAppData v\n#endif\n)")]
+        public void InjectVertexDecryptionState_HandlesOlderPoiyomiSignatures(string signature)
+        {
+            string source = VertexFunction.Replace("VertexOut vert(appdata v)", signature);
+
+            string actual = Inject(source);
+
+            Assert.That(Regex.Matches(actual, @"o\.isDecrypted = IsDecrypted\(\);").Count, Is.EqualTo(2));
+        }
+
         [Test]
         public void InjectVertexDecryptionState_WithoutVertexFunction_DoesNotModifySource()
         {
