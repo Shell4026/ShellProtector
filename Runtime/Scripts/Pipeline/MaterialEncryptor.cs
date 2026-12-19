@@ -18,7 +18,7 @@ namespace Shell.Protector
             this.rounds = rounds;
         }
 
-        public Material CreateEncryptedMaterial(string folderGuid, string fileName, Material source, Shader shader, Texture2D fallback, Texture2D mip, AuxiliaryTextures auxiliary, ProcessedTexture texture, byte[] keyBytes, int fixedKeySize, IEncryptor encryptor, Injector injector, ShaderSecrets secrets, int emissionMask = 0, MaterialObfuscator obfuscator = null, ShaderObfuscation obfuscation = null, uint meshSecret = 0u)
+        public Material CreateEncryptedMaterial(string folderGuid, string fileName, Material source, Shader shader, Texture2D fallback, Texture2D mip, AuxiliaryTextures auxiliary, ProcessedTexture texture, byte[] keyBytes, int fixedKeySize, IEncryptor encryptor, Injector injector, ShaderSecrets secrets, int emissionMask = 0, MaterialObfuscator obfuscator = null, ShaderObfuscation obfuscation = null, uint meshSecret = 0u, bool encryptVertices = false)
         {
             obfuscation = obfuscation ?? ShaderObfuscation.Identity;
             Material result = new Material(source.shader);
@@ -61,6 +61,8 @@ namespace Shell.Protector
             result.SetInteger(obfuscation.HashMagic, (int)hashMagic);
             result.SetInteger(obfuscation.PasswordHash, (int)hash);
             result.SetFloat(obfuscation.MeshBind, meshSecret != 0u ? 1f : 0f);
+            if (result.HasProperty(VertexEncryption.Property))
+                result.SetFloat(VertexEncryption.Property, encryptVertices && VertexEncryption.SupportsShader(shader) ? 1f : 0f);
 
             injector.SetKeywords(result, auxiliary.LimTexture != null);
             TextureEncryptManager.SetFormatKeywords(result, originalTex);

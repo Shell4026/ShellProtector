@@ -45,8 +45,9 @@ namespace Shell.Protector
 
             string shaderData = File.ReadAllText(Path.Combine(outputPath, shaderName));
             shaderData = shaderData.Insert(0, "//ShellProtect\n");
+            bool decryptVertices = SupportsVertexDecryption(shaderData);
 
-            InsertProperties(ref shaderData);
+            InsertProperties(ref shaderData, decryptVertices);
             if (shaderData == null)
                 return null;
 
@@ -76,9 +77,10 @@ namespace Shell.Protector
                 shaderData = Regex.Replace(shaderData, "UNITY_SAMPLE_TEX2D_SAMPLER_LOD\\((.*?), _MainTex", "UNITY_SAMPLE_TEX2D_SAMPLER_LOD($1, " + Obfuscation.MipTexture);
                 shaderData = Regex.Replace(shaderData, "UNITY_SAMPLE_TEX2D_SAMPLER\\((.*?), _MainTex", "UNITY_SAMPLE_TEX2D_SAMPLER($1, " + Obfuscation.MipTexture);
                 shaderData = Regex.Replace(shaderData, "float4 frag\\(", includeStr + "\n\t\t\tfloat4 frag(");
-                shaderData = Regex.Replace(shaderData, @"(struct\s+appdata[\r\n]+[ \t]*\{)", "$1\n\t\t\t\tfloat2 shellUvSecret : TEXCOORD7;");
+                string vertexData = decryptVertices ? "\n\t\t\t\tfloat2 shellVertexData : TEXCOORD6;" : "";
+                shaderData = Regex.Replace(shaderData, @"(struct\s+appdata[\r\n]+[ \t]*\{)", "$1\n\t\t\t\tfloat2 shellUvSecret : TEXCOORD7;" + vertexData);
                 shaderData = Regex.Replace(shaderData, "struct VertexOut[\r\n]+[ \t]*\\{", string.Format("{0}\r\n{1}", includeStr, vertexOut));
-                shaderData = InjectVertexDecryptionState(shaderData);
+                shaderData = InjectVertexDecryptionState(shaderData, decryptVertices);
                 string shaderCode = ShaderCodeNoFilter;
                 if (Filter == 0)
                     shaderCode = ShaderCodeNoFilter;
@@ -114,7 +116,28 @@ namespace Shell.Protector
             return returnShader;
         }
 
-        private static string InjectVertexDecryptionState(string shaderData)
+        // Every pass has to undo the vertex encryption (Vertex.cginc), and only vert gets the code. Triple Outline's
+        // poiOutlineLayerVert only checks the layer and calls vert. The tessellated shaders run vert after tessellation, on
+        // interpolated vertex data; their vertex function is vertPrePass.
+        private static bool SupportsVertexDecryption(string shaderData)
+        {
+            MatchCollection pragmas = Regex.Matches(shaderData, @"#pragma\s+vertex\s+(\w+)");
+            if (pragmas.Count == 0)
+                return false;
+            foreach (Match pragma in pragmas)
+            {
+                if (!Regex.IsMatch(pragma.Groups[1].Value, @"^(vert|poiOutlineLayerVert(__\d+)?)$"))
+                    return false;
+            }
+            foreach (Match function in Regex.Matches(shaderData, @"\b(?!return\b)\w+\s+vert\s*\(\s*(\w+)"))
+            {
+                if (function.Groups[1].Value != "appdata")
+                    return false;
+            }
+            return Regex.IsMatch(shaderData, @"struct\s+appdata[\r\n]+[ \t]*\{");
+        }
+
+        private static string InjectVertexDecryptionState(string shaderData, bool decryptVertices)
         {
             // Match a complete vertex function, including nested blocks. Other functions
             // (notably Wrapped lighting's RTWrapFunc) also return a variable named o.
@@ -123,7 +146,7 @@ namespace Shell.Protector
                   | \{ (?<depth>) | \} (?<-depth>) )*
                 (?(depth)(?!)) \}";
 
-            return Regex.Replace(shaderData, vertexFunction, match =>
+            string result = Regex.Replace(shaderData, vertexFunction, match =>
             {
                 string inputType = match.Groups[1].Value;
                 string inputName = match.Groups[2].Value;
@@ -134,9 +157,17 @@ namespace Shell.Protector
                     meshKeyAssign + "\n                _ShellMeshSecret = o.shellMeshKey;\n                o.isDecrypted = IsDecrypted();\n                return o;");
             },
                 RegexOptions.IgnorePatternWhitespace);
+            if (!decryptVertices)
+                return result;
+
+            // Every vert taking appdata, also lil Fur's PoiVertToGeoLilFur vert, whose geometry shader grows the fur from the
+            // vertex. First, so everything in the pass reads the decrypted vertex.
+            return Regex.Replace(result, @"\b(?!return\b)\w+\s+vert\s*\(\s*appdata\s+(\w+)[^)]*\)\s*\{", match =>
+                match.Value + string.Format(
+                    "\n                ShellDecryptVertex({0}.vertex, {0}.normal, {0}.tangent, {0}.shellVertexData, {0}.shellUvSecret);", match.Groups[1].Value));
         }
 
-        private void InsertProperties(ref string data)
+        private void InsertProperties(ref string data, bool decryptVertices)
         {
             data = Regex.Replace(data, "Shader \"(.*?)\"", "Shader \"$1_encrypted\""); //shader name change
 
@@ -146,7 +177,7 @@ namespace Shell.Protector
             {
                 int suffixIndex = match.Index + match.Length;
                 string properties = Obfuscation.BuildPoiyomiProperties();
-                data = data.Insert(suffixIndex, properties + EmissionEncryption.Properties(4));
+                data = data.Insert(suffixIndex, properties + EmissionEncryption.Properties(4) + VertexEncryption.PoiyomiProperty(decryptVertices));
             }
             else
             {

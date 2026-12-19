@@ -126,6 +126,10 @@ namespace Shell.Protector
         [SerializeField] bool obfuscateMaterials = true;
         // Binds texture decryption to a per-build 32-bit secret stored in mesh UV7 (MeshSecretBinder).
         [SerializeField] bool bindMeshSecret = true;
+        // Moves and turns the vertices of meshes drawn only with encrypted materials (VertexEncryption).
+        [SerializeField] bool encryptVertices;
+        [Range(VertexEncryption.MinStrength, 1f)]
+        [SerializeField] float vertexStrength = VertexEncryption.DefaultStrength;
         // Renames the avatar's GameObjects when it is uploaded (HierarchyObfuscator).
         [SerializeField] bool obfuscateHierarchy;
         // Renames the parameters the avatar itself writes when it is uploaded (ParameterObfuscator).
@@ -310,6 +314,8 @@ namespace Shell.Protector
                 TurnOnAllSafetyFallback = turnOnAllSafetyFallback,
                 ObfuscateMaterials = obfuscateMaterials,
                 BindMeshSecret = bindMeshSecret,
+                EncryptVertices = encryptVertices,
+                VertexStrength = vertexStrength,
                 ObfuscateHierarchy = obfuscateHierarchy,
                 ObfuscateParameters = obfuscateParameters,
                 ObfuscateAssets = obfuscateAssets,

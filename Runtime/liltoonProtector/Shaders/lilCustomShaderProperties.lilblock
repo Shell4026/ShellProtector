@@ -26,6 +26,7 @@
         _PasswordHash ("PasswordHash", integer) = 0
 		_HashMagic ("HashMagic", integer) = 0
         [HideInInspector] _ShellMeshBind ("MeshBind", float) = 0
+        [HideInInspector] _ShellVertex ("Vertex", float) = 0
         [HideInInspector] _ShellSourceTexelSize ("Source size", Vector) = (1,1,1,1)
         [HideInInspector] _ShellSourceSampling ("Source sampling", Vector) = (1,1,0,0)
         [HideInInspector] _ShellMipOffsets0 ("Mip offsets 0", Vector) = (0,0,0,0)

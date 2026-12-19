@@ -178,6 +178,49 @@ namespace Shell.Protector
         internal static HashSet<GameObject> CollectAnimatedEncryptedTargets(GameObject avatar, HashSet<Material> targets, string meshBindProperty)
         {
             var result = new HashSet<GameObject>();
+            foreach (var swap in CollectMaterialSwaps(avatar))
+            {
+                if (swap.Value.Exists(m => IsEncryptedMaterial(m, targets, meshBindProperty)))
+                    result.Add(swap.Key.target);
+            }
+            return result;
+        }
+
+        // The materials the avatar's animations put into each renderer slot, keyed by the renderer's GameObject and the slot index.
+        internal static Dictionary<(GameObject target, int slot), List<Material>> CollectMaterialSwaps(GameObject avatar)
+        {
+            const string slotPrefix = "m_Materials.Array.data[";
+            var result = new Dictionary<(GameObject target, int slot), List<Material>>();
+            foreach (AnimationClip clip in CollectAvatarClips(avatar))
+            {
+                foreach (EditorCurveBinding binding in AnimationUtility.GetObjectReferenceCurveBindings(clip))
+                {
+                    if (!typeof(Renderer).IsAssignableFrom(binding.type) || !binding.propertyName.StartsWith(slotPrefix, StringComparison.Ordinal))
+                        continue;
+                    int end = binding.propertyName.IndexOf(']', slotPrefix.Length);
+                    if (end < 0 || !int.TryParse(binding.propertyName.Substring(slotPrefix.Length, end - slotPrefix.Length), out int slot))
+                        continue;
+                    ObjectReferenceKeyframe[] keys = AnimationUtility.GetObjectReferenceCurve(clip, binding);
+                    if (keys == null)
+                        continue;
+                    Transform targetTransform = string.IsNullOrEmpty(binding.path) ? avatar.transform : avatar.transform.Find(binding.path);
+                    if (targetTransform == null)
+                        continue;
+                    var key = (targetTransform.gameObject, slot);
+                    if (!result.TryGetValue(key, out List<Material> materials))
+                    {
+                        materials = new List<Material>();
+                        result.Add(key, materials);
+                    }
+                    foreach (ObjectReferenceKeyframe keyframe in keys)
+                        materials.Add(keyframe.value as Material);
+                }
+            }
+            return result;
+        }
+
+        static HashSet<AnimationClip> CollectAvatarClips(GameObject avatar)
+        {
             var clips = new HashSet<AnimationClip>();
             var controllers = new HashSet<AnimatorController>();
 
@@ -201,37 +244,10 @@ namespace Shell.Protector
 #endif
             foreach (AnimatorController controller in controllers)
                 clips.UnionWith(AnimatorManager.CollectClips(controller));
-
-            foreach (AnimationClip clip in clips)
-            {
-                foreach (EditorCurveBinding binding in AnimationUtility.GetObjectReferenceCurveBindings(clip))
-                {
-                    if (!typeof(Renderer).IsAssignableFrom(binding.type) || !binding.propertyName.StartsWith("m_Materials.Array.data[", StringComparison.Ordinal))
-                        continue;
-                    ObjectReferenceKeyframe[] keys = AnimationUtility.GetObjectReferenceCurve(clip, binding);
-                    if (keys == null)
-                        continue;
-                    bool swapsEncrypted = false;
-                    for (int i = 0; i < keys.Length; ++i)
-                    {
-                        if (keys[i].value is Material m && IsEncryptedMaterial(m, targets, meshBindProperty))
-                        {
-                            swapsEncrypted = true;
-                            break;
-                        }
-                    }
-                    if (!swapsEncrypted)
-                        continue;
-                    Transform targetTransform = string.IsNullOrEmpty(binding.path) ? avatar.transform : avatar.transform.Find(binding.path);
-                    if (targetTransform != null)
-                        result.Add(targetTransform.gameObject);
-                }
-            }
-
-            return result;
+            return clips;
         }
 
-        static Mesh ResolveWritableMesh(Mesh source, OutputPaths paths, AssetWriter writer, Dictionary<Mesh, Mesh> cloned, bool allowInMemoryInPlace)
+        internal static Mesh ResolveWritableMesh(Mesh source, OutputPaths paths, AssetWriter writer, Dictionary<Mesh, Mesh> cloned, bool allowInMemoryInPlace)
         {
             if (cloned.TryGetValue(source, out Mesh existing))
                 return existing;

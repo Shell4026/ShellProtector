@@ -67,12 +67,66 @@ VertexOut vert(appdata v)
             Assert.That(Inject(WrappedFunction), Is.EqualTo(WrappedFunction));
         }
 
-        private static string Inject(string source)
+        [Test]
+        public void InjectVertexDecryptionState_WithVertexDecryption_DecryptsFirstInEveryVertexFunction()
+        {
+            string source = VertexFunction + WrappedFunction + VertexFunction;
+
+            string actual = Inject(source, true);
+
+            Assert.That(Regex.Matches(actual, @"VertexOut\s+vert\(appdata v\)\s*\{\s*ShellDecryptVertex\(v\.vertex, v\.normal, v\.tangent, v\.shellVertexData, v\.shellUvSecret\);\s*VertexOut o;").Count,
+                Is.EqualTo(2));
+            Assert.That(Regex.Matches(actual, "ShellDecryptVertex").Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void InjectVertexDecryptionState_WithVertexDecryption_DecryptsInLilFurGeometryPasses()
+        {
+            const string furVertex = "\nPoiVertToGeoLilFur vert(appdata v)\n{\n    PoiVertToGeoLilFur o;\n    return o;\n}";
+
+            string actual = Inject(furVertex, true);
+
+            Assert.That(actual, Does.Match(@"PoiVertToGeoLilFur vert\(appdata v\)\s*\{\s*ShellDecryptVertex\(v\.vertex, v\.normal, v\.tangent, v\.shellVertexData, v\.shellUvSecret\);\s*PoiVertToGeoLilFur o;"));
+            Assert.That(actual, Does.Not.Contain("isDecrypted"));
+        }
+
+        [Test]
+        public void InjectVertexDecryptionState_WithoutVertexDecryption_LeavesTheVertex()
+        {
+            Assert.That(Inject(VertexFunction), Does.Not.Contain("ShellDecryptVertex"));
+        }
+
+        [Test]
+        public void InjectVertexDecryptionState_WithOtherInput_DoesNotDecryptTheVertex()
+        {
+            string source = VertexFunction.Replace("appdata v", "appdata_full v");
+
+            Assert.That(Inject(source, true), Does.Not.Contain("ShellDecryptVertex"));
+        }
+
+        [TestCase("#pragma vertex vert\nstruct appdata\n{\n};\nVertexOut vert(appdata v) {}", true)]
+        [TestCase("#pragma vertex vert\n#pragma vertex vert\nstruct appdata\n{\n};", true)]
+        [TestCase("#pragma vertex vert\n#pragma vertex poiOutlineLayerVert__1\nstruct appdata\n{\n};\nVertexOut vert(appdata v) {}", true)]
+        [TestCase("#pragma vertex vertPrePass\n#pragma hull hull\nstruct appdata\n{\n};\nVertexOut vert(appdata v) {}", false)]
+        [TestCase("#pragma vertex vert\nstruct appdata\n{\n};\nVertexOut vert(appdata_full v) {}", false)]
+        [TestCase("#pragma vertex vert\nstruct appdata\n{\n};\nPoiVertToGeoLilFur vert(appdata v) {}\nv2f vert(appdata_base v) {}", false)]
+        [TestCase("#pragma vertex vert\nstruct v2f\n{\n};", false)]
+        [TestCase("struct appdata\n{\n};", false)]
+        public void SupportsVertexDecryption_OnlyForPlainVertFunctions(string source, bool expected)
+        {
+            MethodInfo method = typeof(PoiyomiInjector).GetMethod("SupportsVertexDecryption",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(method, Is.Not.Null);
+            Assert.That((bool)method.Invoke(null, new object[] { source }), Is.EqualTo(expected));
+            Assert.That((bool)method.Invoke(null, new object[] { source.Replace("\n", "\r\n") }), Is.EqualTo(expected));
+        }
+
+        private static string Inject(string source, bool decryptVertices = false)
         {
             MethodInfo method = typeof(PoiyomiInjector).GetMethod("InjectVertexDecryptionState",
                 BindingFlags.Static | BindingFlags.NonPublic);
             Assert.That(method, Is.Not.Null);
-            return (string)method.Invoke(null, new object[] { source });
+            return (string)method.Invoke(null, new object[] { source, decryptVertices });
         }
     }
 }

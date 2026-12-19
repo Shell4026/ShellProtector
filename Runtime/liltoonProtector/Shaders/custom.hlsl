@@ -5,6 +5,16 @@
 // installed lilToon retains its own emission blending, masks and AudioLink.
 #define LIL_FEATURE_ANIMATE_EMISSION_UV
 #define LIL_REQUIRE_APP_TEXCOORD7
+// Vertex encryption (Vertex.cginc). Every pass gets the normal and tangent so the shape decrypts the same in all of them.
+#define LIL_REQUIRE_APP_TEXCOORD6
+#define LIL_REQUIRE_APP_NORMAL
+#define LIL_REQUIRE_APP_TANGENT
+
+// The tessellation shaders run this hook after tessellation, on interpolated vertex data. VertexEncryption.SupportsShader leaves them out.
+#if !defined(LIL_TESSELLATION)
+#define LIL_CUSTOM_VERTEX_OS \
+	ShellDecryptVertex(positionOS, input.normalOS, input.tangentOS, input.uv6, input.uv7);
+#endif
 
 #define LIL_CUSTOM_V2F_MEMBER(id0,id1,id2,id3,id4,id5,id6,id7) \
 	int isDecrypted : TEXCOORD##id0; \

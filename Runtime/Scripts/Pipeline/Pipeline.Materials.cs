@@ -257,7 +257,7 @@ namespace Shell.Protector
         Shader GetEncryptedShader(Material mat, Material source, Injector injector, Texture2D encryptedTexture, AuxiliaryTextures auxiliary, ShaderSecrets secrets, ShaderObfuscation obfuscation, string tempLockFolder)
         {
             Shader encryptedShader = shaderManager.IsLilToon(source.shader) ? null : history.IsEncryptedBefore(source.shader, secrets, obfuscation);
-            if (EmissionEncryption.SupportsEmission(encryptedShader) && BC7Format.SupportsShader(encryptedShader))
+            if (EmissionEncryption.SupportsEmission(encryptedShader) && BC7Format.SupportsShader(encryptedShader) && VertexEncryption.HasProperty(encryptedShader))
                 return encryptedShader;
 
             try
@@ -434,7 +434,7 @@ namespace Shell.Protector
             int emissionMask = settings.MaterialOptions.TryGetValue(mat, out var option) && option != null ? option.EmissionMask : 0;
             // Only a locked Poiyomi shader bakes the values into its code; lilToon reads them all from the material.
             MaterialObfuscator obfuscator = settings.ObfuscateMaterials && shaderManager.IsPoiyomi(source.shader) && shaderManager.IsLockPoiyomi(source) ? materialObfuscator : null;
-            Material newMat = materialEncryptor.CreateEncryptedMaterial(paths.Folders.MatGuid, paths.EncryptedMaterialName(mat), source, encryptedShader, fallback, mip, auxiliary, processedTexture, Result.keyBytes, 16 - settings.KeySize, encryptor, injector, secrets, emissionMask, obfuscator, obfuscation, Result.meshSecret);
+            Material newMat = materialEncryptor.CreateEncryptedMaterial(paths.Folders.MatGuid, paths.EncryptedMaterialName(mat), source, encryptedShader, fallback, mip, auxiliary, processedTexture, Result.keyBytes, 16 - settings.KeySize, encryptor, injector, secrets, emissionMask, obfuscator, obfuscation, Result.meshSecret, settings.EncryptVertices);
             Debug.LogFormat("{0} : create encrypted material : {1}", mat.name, AssetDatabase.GetAssetPath(newMat));
 
             if (!Result.encryptedMaterials.ContainsKey(mat))

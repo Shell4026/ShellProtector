@@ -379,3 +379,5 @@ inline bool IsDecrypted() {
 	};
 	return SimpleHash(key) == _PasswordHash;
 }
+
+#include "Vertex.cginc"

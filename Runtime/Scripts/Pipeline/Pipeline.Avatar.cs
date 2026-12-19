@@ -42,6 +42,8 @@ namespace Shell.Protector
                     ObfuscateBlendShapes(clone);
                 using (timings.Measure("meshsecret"))
                     BindMeshSecrets();
+                using (timings.Measure("vertices"))
+                    EncryptVertices();
             }
 
             Object.DestroyImmediate(Avatar.GetComponentInChildren<ShellProtector>(true));
@@ -366,6 +368,9 @@ namespace Shell.Protector
                 pipeline.ObfuscateBlendShapes(false);
             using (pipeline.timings.Measure("meshsecret"))
                 pipeline.BindMeshSecrets();
+            // After the optimizers, which would merge or rebuild the meshes, and after the mesh secret it mixes into its key.
+            using (pipeline.timings.Measure("vertices"))
+                pipeline.EncryptVertices();
             if (settings.ObfuscateParameters)
             {
                 using (pipeline.timings.Measure("parameters"))
@@ -405,6 +410,15 @@ namespace Shell.Protector
             string meshBindProperty = LilToonShaders.GetObfuscation().MeshBind;
             int updated = MeshSecretBinder.BindAvatarMeshes(Avatar, new HashSet<Material>(Result.encryptedMaterials.Values), Result.meshSecret, paths, writer, meshBindProperty, !request.Clone, Result.meshes);
             Debug.LogFormat("[ShellProtector] Bound UV7 mesh secret to {0} mesh(es).", updated);
+        }
+
+        public void EncryptVertices()
+        {
+            if (!settings.EncryptVertices || Result.encryptedMaterials.Count == 0)
+                return;
+            EnsureOutputs();
+            int updated = VertexEncryption.EncryptAvatarMeshes(Avatar, Result.keyBytes, Result.meshSecret, settings.VertexStrength, paths, writer, !request.Clone);
+            Debug.LogFormat("[ShellProtector] Encrypted the vertices of {0} mesh(es).", updated);
         }
 
         public void ObfuscateBlendShapes(bool clone)

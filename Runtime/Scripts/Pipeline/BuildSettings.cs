@@ -28,8 +28,14 @@ namespace Shell.Protector
         public bool TurnOnAllSafetyFallback { get; set; }
         // Poiyomi only: reset the encrypted materials' values that the locked shader doesn't read.
         public bool ObfuscateMaterials { get; set; }
-        // Mix a per-build 32-bit secret stored in mesh UV7 into the encryption key.
-        public bool BindMeshSecret { get; set; } = true;
+        // Mix a per-build 32-bit secret stored in mesh UV7 into the encryption key. Vertex encryption needs it: without a
+        // per-build secret its key is the same on every upload with the same password, so its keystream repeats.
+        public bool BindMeshSecret { get => bindMeshSecret || EncryptVertices; set => bindMeshSecret = value; }
+        bool bindMeshSecret = true;
+        // Move and turn the vertices of meshes drawn only with encrypted materials (VertexEncryption).
+        public bool EncryptVertices { get; set; }
+        // 0.05 to 1, see VertexEncryption.MaxDisplacement.
+        public float VertexStrength { get; set; } = VertexEncryption.DefaultStrength;
         // Rename the avatar's GameObjects at the end of the NDMF build (HierarchyObfuscator). The manual build skips it.
         public bool ObfuscateHierarchy { get; set; }
         // Rename the parameters the avatar itself writes at the end of the NDMF build (ParameterObfuscator).

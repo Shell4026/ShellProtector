@@ -47,6 +47,8 @@ namespace Shell.Protector
         SerializedProperty turnOnAllSafetyFallback;
         SerializedProperty obfuscateMaterials;
         SerializedProperty bindMeshSecret;
+        SerializedProperty encryptVertices;
+        SerializedProperty vertexStrength;
         SerializedProperty obfuscateHierarchy;
         SerializedProperty obfuscateParameters;
         SerializedProperty obfuscateAssets;
@@ -107,6 +109,8 @@ namespace Shell.Protector
             turnOnAllSafetyFallback = serializedObject.FindProperty("turnOnAllSafetyFallback");
             obfuscateMaterials = serializedObject.FindProperty("obfuscateMaterials");
             bindMeshSecret = serializedObject.FindProperty("bindMeshSecret");
+            encryptVertices = serializedObject.FindProperty("encryptVertices");
+            vertexStrength = serializedObject.FindProperty("vertexStrength");
             obfuscateHierarchy = serializedObject.FindProperty("obfuscateHierarchy");
             obfuscateParameters = serializedObject.FindProperty("obfuscateParameters");
             obfuscateAssets = serializedObject.FindProperty("obfuscateAssets");
@@ -519,7 +523,26 @@ namespace Shell.Protector
             obfuscateMaterials.boolValue = EditorGUILayout.Toggle(obfuscateLabel, obfuscateMaterials.boolValue);
             Hint(Lang("Works only with Poiyomi."));
             var meshSecretLabel = new GUIContent(Lang("Bind decryption to mesh UV7"), Lang("Stores a per-build secret in mesh UV7 so textures fail to decrypt on plain quads or without the avatar's mesh."));
-            bindMeshSecret.boolValue = EditorGUILayout.Toggle(meshSecretLabel, bindMeshSecret.boolValue);
+            // Vertex encryption turns it on at build time (BuildSettings.BindMeshSecret); the saved value is kept for when it is off.
+            using (new EditorGUI.DisabledScope(encryptVertices.boolValue))
+            {
+                bool bound = EditorGUILayout.Toggle(meshSecretLabel, bindMeshSecret.boolValue || encryptVertices.boolValue);
+                if (!encryptVertices.boolValue)
+                    bindMeshSecret.boolValue = bound;
+            }
+            if (encryptVertices.boolValue)
+                Hint(Lang("Always on while vertex encryption is on."));
+
+            EditorGUILayout.Space(10);
+            GUILayout.Label(Lang("Mesh"), EditorStyles.boldLabel);
+            var vertexLabel = new GUIContent(Lang("Vertex encryption (experimental)"), Lang("Moves the vertices of meshes drawn only with encrypted materials and turns their normals a little. The shader puts them back with the key, so a ripped mesh keeps the distorted shape."));
+            encryptVertices.boolValue = EditorGUILayout.Toggle(vertexLabel, encryptVertices.boolValue);
+            if (encryptVertices.boolValue)
+            {
+                var strengthLabel = new GUIContent(Lang("Strength"), Lang("How far the vertices move while the avatar is locked. At 1 they move up to about 1.2% of the eye height."));
+                vertexStrength.floatValue = EditorGUILayout.Slider(strengthLabel, vertexStrength.floatValue, VertexEncryption.MinStrength, 1f);
+                Hint(Lang("Meshes that also use unencrypted materials or cloth, and tessellation shaders, keep their shape."));
+            }
 
             EditorGUILayout.Space(10);
             GUILayout.Label(Lang("Output"), EditorStyles.boldLabel);

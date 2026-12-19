@@ -980,6 +980,69 @@ namespace Shell.Protector.Tests.Integration
                 "UV7 secret must still be bound when an optimizer cloned the encrypted material.");
         }
 
+        [Test]
+        public void ManualEncrypt_WithVertexEncryption_EncryptsTheMeshAndTheKeyRestoresIt()
+        {
+            Fixture fixture = CreateFixture("VertexManual");
+            SetSerializedField(fixture.Protector, "encryptVertices", true);
+            // Vertex encryption turns the mesh secret on by itself.
+            SetSerializedField(fixture.Protector, "bindMeshSecret", false);
+            Mesh source = fixture.Avatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>().sharedMesh;
+            Vector3[] original = source.vertices;
+            Vector3[] originalDeltas = new Vector3[source.vertexCount];
+            source.GetBlendShapeFrameVertices(0, 0, originalDeltas, null, null);
+            byte[] keyBytes = fixture.Protector.GetUserKey().GetKeyBytes();
+
+            GameObject encryptedAvatar = fixture.Protector.Encrypt(false);
+            sceneObjects.Add(encryptedAvatar);
+
+            SkinnedMeshRenderer body = encryptedAvatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
+            Assert.That(VertexEncryption.Decrypts(body.sharedMaterial), Is.True, "The encrypted material should decrypt vertices.");
+            Mesh mesh = body.sharedMesh;
+            Assert.That(mesh, Is.Not.SameAs(source));
+            Assert.That(source.vertices, Is.EqualTo(original), "The source mesh must stay untouched.");
+
+            var data = new List<Vector2>();
+            mesh.GetUVs(VertexEncryption.UvChannel, data);
+            Assert.That(data.Count, Is.EqualTo(mesh.vertexCount));
+            Vector3[] vertices = mesh.vertices;
+            Vector3[] normals = mesh.normals;
+            Vector3[] deltas = new Vector3[mesh.vertexCount];
+            Vector3[] deltaNormals = new Vector3[mesh.vertexCount];
+            mesh.GetBlendShapeFrameVertices(0, 0, deltas, deltaNormals, null);
+            Assert.That(Enumerable.Range(0, original.Length).Any(i => (vertices[i] - original[i]).magnitude > 1e-5f), Is.True, "Some vertex should move.");
+
+            uint meshSecret = MeshSecretBinder.ReadFromMesh(mesh);
+            Assert.That(meshSecret, Is.Not.EqualTo(0u), "Vertex encryption needs a per-build mesh secret.");
+            uint[] key = VertexEncryption.MakeKey(keyBytes, meshSecret);
+            foreach (float weight in new[] { 0f, 1f })
+            {
+                for (int i = 0; i < original.Length; ++i)
+                {
+                    Vector3 position = vertices[i] + weight * deltas[i];
+                    Vector3 normal = normals[i] + weight * deltaNormals[i];
+                    Vector4 tangent = Vector4.zero;
+                    Assert.That(VertexEncryption.Decrypt(key, data[i], ref position, ref normal, ref tangent), Is.True);
+                    Assert.That((position - (original[i] + weight * originalDeltas[i])).magnitude, Is.LessThan(1e-5f), "vertex {0} at weight {1}", i, weight);
+                }
+            }
+        }
+
+        [Test]
+        public void ManualEncrypt_WithoutVertexEncryption_LeavesTheVertices()
+        {
+            Fixture fixture = CreateFixture("VertexOff");
+            Vector3[] original = fixture.Avatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>().sharedMesh.vertices;
+
+            GameObject encryptedAvatar = fixture.Protector.Encrypt(false);
+            sceneObjects.Add(encryptedAvatar);
+
+            SkinnedMeshRenderer body = encryptedAvatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
+            Assert.That(VertexEncryption.Decrypts(body.sharedMaterial), Is.False);
+            Assert.That(body.sharedMesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord6), Is.False);
+            Assert.That(body.sharedMesh.vertices, Is.EqualTo(original));
+        }
+
         private Fixture CreateFixture(string name, string assetDir = TestAssetScope.GeneratedRoot)
         {
             Texture2D texture = TestAssetScope.CreatePatternTexture(128, 128, TextureFormat.RGBA32, true);
