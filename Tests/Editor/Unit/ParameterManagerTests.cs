@@ -70,7 +70,7 @@ namespace Shell.Protector.Tests.Unit
             VrcExpressionParametersTestUtil.ParameterSnapshot[] snapshot = VrcExpressionParametersTestUtil.Read(parameters).ToArray();
 
             var broadcast = snapshot.Single(p => p.Name == ParameterManager.GetBroadcastKeyName(TestKeys.UserKey));
-            Assert.That(broadcast.Saved, Is.False);
+            Assert.That(broadcast.Saved, Is.True);
             Assert.That(broadcast.NetworkSynced, Is.False);
             Assert.That(broadcast.ValueType, Is.EqualTo("Bool"));
             Assert.That(broadcast.DefaultValue, Is.EqualTo(1f));

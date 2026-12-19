@@ -8,7 +8,7 @@ using UnityEditor.Animations;
 using UnityEngine;
 using VRC.SDK3.Avatars.Components;
 
-#if MODULAR
+#if MODULAR_AVATAR
 using nadena.dev.modular_avatar.core;
 #endif
 
@@ -235,7 +235,7 @@ namespace Shell.Protector
                         controllers.Add(ac);
                 }
             }
-#if MODULAR
+#if MODULAR_AVATAR
             foreach (var merge in avatar.GetComponentsInChildren<ModularAvatarMergeAnimator>(true))
             {
                 if (merge.animator is AnimatorController ac)

@@ -15,5 +15,12 @@
   "overrideReferences": false,
   "precompiledReferences": [],
   "defineConstraints": [],
+  "versionDefines": [
+    {
+      "name": "nadena.dev.modular-avatar",
+      "expression": "1.0.0",
+      "define": "MODULAR_AVATAR"
+    }
+  ],
   "optionalUnityReferences": []
 }

@@ -16,6 +16,9 @@ namespace lilToon
         MaterialProperty[] key = new MaterialProperty[16];
         MaterialProperty passwordHash;
         MaterialProperty hashMagic;
+        // lilToon loads and draws the properties on every repaint, and each LilToonShaders call reads the settings file.
+        ShaderObfuscation obfuscation;
+        ShaderSecrets secrets;
 
         private static bool isShowCustomProperties;
 		private static bool showPassword = false;
@@ -33,7 +36,8 @@ namespace lilToon
             //isShowRenderMode = false;
 
             //LoadCustomLanguage("");
-            ShaderObfuscation obf = LilToonShaders.GetObfuscation();
+            obfuscation ??= LilToonShaders.GetObfuscation();
+            ShaderObfuscation obf = obfuscation;
             mipTexture = FindProperty(obf.MipTexture, props, false) ?? FindProperty(ShaderProperties.MipTexture, props, false);
             encryptedTexture0 = FindProperty(obf.EncryptTexture0, props, false) ?? FindProperty(ShaderProperties.EncryptTexture0, props, false);
             encryptedTexture1 = FindProperty(obf.EncryptTexture1, props, false) ?? FindProperty(ShaderProperties.EncryptTexture1, props, false);
@@ -89,11 +93,11 @@ namespace lilToon
 
                 if (hashMagic != null && key.All(k => k != null))
                 {
-                    ShaderObfuscation obf = LilToonShaders.GetObfuscation();
+                    ShaderObfuscation obf = obfuscation;
                     byte[] decoded = new byte[16];
                     for (int i = 0; i < 16; ++i)
                         decoded[i] = key[i].name == obf.GetKeyProperty(i) ? obf.DecodeKeyValue(i, key[i].floatValue) : (byte)Mathf.RoundToInt(key[i].floatValue);
-                    var hash = KeyGenerator.SimpleHash(decoded, (uint)hashMagic.intValue, LilToonShaders.GetSecrets());
+                    var hash = KeyGenerator.SimpleHash(decoded, (uint)hashMagic.intValue, secrets ??= LilToonShaders.GetSecrets());
                     EditorGUILayout.LabelField("Password hash", hash.ToString());
                 }
             }

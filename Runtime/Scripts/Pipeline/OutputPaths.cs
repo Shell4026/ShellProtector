@@ -41,30 +41,30 @@ namespace Shell.Protector
         public string Mesh { get; }
         public OutputFolders Folders { get; private set; }
 
-        public string MipTexture(int size) => Combine(Tex, "mip_" + size + ".asset");
+        //public string MipTexture(int size) => Combine(Tex, "mip_" + size + ".asset");
         public string MipTextureName(int size) => "mip_" + size + ".asset";
         // The full mip chain of a BC7 texture's own size (TextureEncryptManager.GenerateRefMipmap).
         public string MipTextureName(int width, int height) => "mip_" + width + "x" + height + "_full.asset";
-        public string EncryptedTexture(Texture2D texture, int index) => Combine(Tex, BaseName(texture) + "_encrypt" + (index == 0 ? "" : index.ToString()) + ".asset");
+        //public string EncryptedTexture(Texture2D texture, int index) => Combine(Tex, BaseName(texture) + "_encrypt" + (index == 0 ? "" : index.ToString()) + ".asset");
         public string EncryptedTextureName(Texture2D texture, int index, int variant = 0) => BaseName(texture) + "_encrypt" + (index == 0 ? "" : index.ToString()) + (variant == 0 ? "" : "_" + variant) + ".asset";
-        public string FallbackTexture(Texture2D texture) => Combine(Tex, BaseName(texture) + "_fallback.asset");
+        //public string FallbackTexture(Texture2D texture) => Combine(Tex, BaseName(texture) + "_fallback.asset");
         public string FallbackTextureName(Texture2D texture) => BaseName(texture) + "_fallback.asset";
-        public string EncryptedMaterial(Material material) => Combine(Mat, BaseName(material) + "_encrypted.mat");
+        //public string EncryptedMaterial(Material material) => Combine(Mat, BaseName(material) + "_encrypted.mat");
         public string EncryptedMaterialName(Material material) => BaseName(material) + "_encrypted.mat";
-        public string DuplicatedMaterial(Material material) => Combine(Mat, BaseName(material) + "_duplicated.mat");
+        //public string DuplicatedMaterial(Material material) => Combine(Mat, BaseName(material) + "_duplicated.mat");
         public string DuplicatedMaterialName(Material material) => BaseName(material) + "_duplicated.mat";
         // Materials with the same name must not share a folder: each injects its own copy of the shader under the same
         // file name. The asset GUID keeps a material's folder the same across builds, so a copy reused from an earlier
         // build stays where it is.
         public string ShaderDirectory(Material material) => Combine(Shader, BaseName(material) + GuidSuffix(material));
-        public string Parameters(string name) => Combine(Avatar, Sanitize(name) + ".asset");
+        //public string Parameters(string name) => Combine(Avatar, Sanitize(name) + ".asset");
         public string ParametersName(string name) => Sanitize(name) + ".asset";
         public string MenuName(string name) => Sanitize(name) + ".asset";
-        public string Controller(RuntimeAnimatorController controller) => Combine(Anim, BaseName(controller) + "_encrypted.controller");
+        //public string Controller(RuntimeAnimatorController controller) => Combine(Anim, BaseName(controller) + "_encrypted.controller");
         public string ControllerName(RuntimeAnimatorController controller) => BaseName(controller) + "_encrypted.controller";
-        public string AnimationClip(AnimationClip clip, string suffix) => Combine(Anim, BaseName(clip) + suffix + ".anim");
+        //public string AnimationClip(AnimationClip clip, string suffix) => Combine(Anim, BaseName(clip) + suffix + ".anim");
         public string AnimationClipName(AnimationClip clip, string suffix) => BaseName(clip) + suffix + ".anim";
-        public string MeshAsset(Mesh mesh) => Combine(Mesh, BaseName(mesh) + ".asset");
+        //public string MeshAsset(Mesh mesh) => Combine(Mesh, BaseName(mesh) + ".asset");
         public string MeshAssetName(Mesh mesh) => BaseName(mesh) + ".asset";
         public string History() => HistoryPath(Root);
         public string HistoryName() => HistoryFile;

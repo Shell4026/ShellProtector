@@ -1,5 +1,5 @@
 #if UNITY_EDITOR
-#if MODULAR
+#if MODULAR_AVATAR
 using nadena.dev.ndmf;
 using Shell.Protector;
 using UnityEngine;
