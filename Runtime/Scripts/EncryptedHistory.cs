@@ -17,6 +17,8 @@ namespace Shell.Protector
             public string shader;
             public long size;
             public string hash;
+            // Empty in entries saved before it was added; those look the copy up by name.
+            public string encryptedShader; // asset GUID
             // What the injected copy bakes in (ShaderSecrets / ShaderObfuscation). Encrypting with anything else decrypts to noise.
             public ShaderSecrets secrets;
             public ShaderObfuscation obfuscation;
@@ -93,7 +95,7 @@ namespace Shell.Protector
             return entry.secrets;
         }
 
-        public void Save(Shader shader, ShaderSecrets secrets, ShaderObfuscation obfuscation = null)
+        public void Save(Shader shader, Shader encryptedShader, ShaderSecrets secrets, ShaderObfuscation obfuscation = null)
         {
             if (AssetManager.GetInstance().IsLilToon(shader))
                 return;
@@ -102,17 +104,19 @@ namespace Shell.Protector
             FileInfo fileInfo = new FileInfo(dir);
             long size = fileInfo.Length;
             string hash = CalculateMD5(dir);
+            string encryptedGuid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(encryptedShader));
 
             if (shaderHistoryDic.ContainsKey(shader))
             {
                 shaderHistoryDic[shader].size = size;
                 shaderHistoryDic[shader].hash = hash;
+                shaderHistoryDic[shader].encryptedShader = encryptedGuid;
                 shaderHistoryDic[shader].secrets = secrets;
                 shaderHistoryDic[shader].obfuscation = obfuscation;
             }
             else
             {
-                var shaderInfo = new ShaderInfo { shader = shader.name, size = size, hash = hash, secrets = secrets, obfuscation = obfuscation };
+                var shaderInfo = new ShaderInfo { shader = shader.name, size = size, hash = hash, encryptedShader = encryptedGuid, secrets = secrets, obfuscation = obfuscation };
                 shaderHistoryDic.Add(shader, shaderInfo);
                 shaderHistory.Add(shaderInfo);
             }
@@ -138,9 +142,12 @@ namespace Shell.Protector
 
                 if (size == oldSize)
                 {
-                    if (oldHash == CalculateMD5(dir))
-                        return Shader.Find(originalShader.name + "_encrypted");
-                    return null;
+                    if (oldHash != CalculateMD5(dir))
+                        return null;
+                    string encryptedGuid = shaderHistoryDic[originalShader].encryptedShader;
+                    return string.IsNullOrEmpty(encryptedGuid)
+                        ? Shader.Find(originalShader.name + "_encrypted")
+                        : AssetDatabase.LoadAssetAtPath<Shader>(AssetDatabase.GUIDToAssetPath(encryptedGuid));
                 }
                 else
                     return null;

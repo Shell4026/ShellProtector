@@ -96,6 +96,20 @@ namespace Shell.Protector
             return Mathf.Max(w_level, h_level);
         }
 
+        // The DXT and RGB shaders look the encrypted size up in power-of-two tables at the CalculateOffsets indices.
+        public static bool IsSupportedSize(Texture2D texture)
+        {
+            if (texture.width % 2 != 0 || texture.height % 2 != 0)
+                return false;
+            ITextureFormat format = GetFormat(texture);
+            if (format == null || format is BC7Format)
+                return true;
+            if (format is DXTFormat && (texture.width < 8 || texture.height < 4))
+                return false;
+            var (woffset, hoffset) = format.CalculateOffsets(texture);
+            return Mathf.IsPowerOfTwo(texture.width) && Mathf.IsPowerOfTwo(texture.height) && woffset >= 0 && hoffset >= 0;
+        }
+
         private static ITextureFormat GetFormat(Texture texture)
         {
             if (texture == null)
@@ -131,9 +145,9 @@ namespace Shell.Protector
 
         public static EncryptResult EncryptTexture(Texture2D texture, byte[] key, IEncryptor encryptor)
         {
-            if (texture.width % 2 != 0 || texture.height % 2 != 0)
+            if (!IsSupportedSize(texture))
             {
-                Debug.LogErrorFormat("{0} : The texture size must be a multiple of 2!", texture.name);
+                Debug.LogErrorFormat("{0} : The texture size must be a power of 2, up to 4096 for RGB and RGBA and at least 8x4 for DXT!", texture.name);
                 return new EncryptResult();
             }
 

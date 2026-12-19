@@ -32,7 +32,7 @@ namespace Shell.Protector
                 return Issue.MainTextureNotTexture2D;
             if (!TextureEncryptManager.IsSupportedTexture(mainTexture))
                 return Issue.UnsupportedMainTextureFormat;
-            if (mainTexture.width % 2 != 0 || mainTexture.height % 2 != 0)
+            if (!TextureEncryptManager.IsSupportedSize(mainTexture))
                 return Issue.OddMainTextureSize;
             return Issue.None;
         }
@@ -41,11 +41,11 @@ namespace Shell.Protector
         {
             switch (issue)
             {
-                case Issue.UnsupportedShader: return "Not supported shader";
+                case Issue.UnsupportedShader: return "Unsupported shader";
                 case Issue.EmptyMainTexture: return "The main texture is empty.";
                 case Issue.MainTextureNotTexture2D: return "The main texture is not Texture2D.";
-                case Issue.UnsupportedMainTextureFormat: return "The main texture is not supported format.";
-                case Issue.OddMainTextureSize: return "The main texture size must be a multiple of 2.";
+                case Issue.UnsupportedMainTextureFormat: return "The main texture is in an unsupported format.";
+                case Issue.OddMainTextureSize: return "The main texture size must be a power of 2, up to 4096 for RGB and RGBA and at least 8x4 for DXT.";
                 default: return "";
             }
         }

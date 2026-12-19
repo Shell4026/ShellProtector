@@ -106,11 +106,11 @@ namespace Shell.Protector
 
         public override EncryptResult Encrypt(Texture2D texture, byte[] key, IEncryptor algorithm) {
             if (texture.width < 8) {
-                throw new Exception($"{texture.name} : The texture width must be >= 8px");
+                throw new ArgumentException($"{texture.name} : The texture width must be >= 8px");
             }
 
             if (texture.height < 4) {
-                throw new Exception($"{texture.name} : The texture height must be >= 4px");
+                throw new ArgumentException($"{texture.name} : The texture height must be >= 4px");
             }
 
             int mip_lv = GetDXTMipCount(texture);
@@ -163,11 +163,11 @@ namespace Shell.Protector
 
         public override EncryptResult Encrypt(Texture2D texture, byte[] key, IEncryptor algorithm) {
             if (texture.width < 8) {
-                throw new Exception($"{texture.name} : The texture width must be >= 8px");
+                throw new ArgumentException($"{texture.name} : The texture width must be >= 8px");
             }
 
             if (texture.height < 4) {
-                throw new Exception($"{texture.name} : The texture height must be >= 4px");
+                throw new ArgumentException($"{texture.name} : The texture height must be >= 4px");
             }
 
             int mip_lv = GetDXTMipCount(texture);

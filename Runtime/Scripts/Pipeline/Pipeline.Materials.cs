@@ -224,9 +224,9 @@ namespace Shell.Protector
                 Debug.LogErrorFormat("MainTexture in {0} is not texture2D", mat.name);
                 return false;
             }
-            if (mat.mainTexture.width % 2 != 0 || mat.mainTexture.height % 2 != 0)
+            if (!TextureEncryptManager.IsSupportedSize((Texture2D)mat.mainTexture))
             {
-                Debug.LogErrorFormat("{0} : The texture size must be a multiple of 2!", mat.mainTexture.name);
+                Debug.LogErrorFormat("{0} : The texture size must be a power of 2, up to 4096 for RGB and RGBA and at least 8x4 for DXT!", mat.mainTexture.name);
                 return false;
             }
             if (injector.WasInjected(mat.shader))
@@ -271,7 +271,7 @@ namespace Shell.Protector
                 }
                 // Shaders written inside _LockTemp are deleted when the build ends, so recording them would append dead entries each build.
                 if (!IsInsideFolder(AssetDatabase.GetAssetPath(source.shader), tempLockFolder))
-                    history.Save(source.shader, secrets, obfuscation);
+                    history.Save(source.shader, encryptedShader, secrets, obfuscation);
                 return encryptedShader;
             }
             catch (UnityException e)

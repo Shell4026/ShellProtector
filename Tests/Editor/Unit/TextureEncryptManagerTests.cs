@@ -108,11 +108,44 @@ namespace Shell.Protector.Tests.Unit
             XXTEA xxtea = new XXTEA { Rounds = 20 };
             byte[] key = TestKeys.Default;
 
-            LogAssert.Expect(LogType.Error, "OddTexture : The texture size must be a multiple of 2!");
+            LogAssert.Expect(LogType.Error, "OddTexture : The texture size must be a power of 2, up to 4096 for RGB and RGBA and at least 8x4 for DXT!");
             EncryptResult result = TextureEncryptManager.EncryptTexture(texture, key, xxtea);
 
             Assert.That(result.Texture1, Is.Null);
             Assert.That(result.Texture2, Is.Null);
+        }
+
+        [TestCase(TextureFormat.RGBA32, 32, 16, true)]
+        [TestCase(TextureFormat.RGBA32, 24, 24, false)]
+        [TestCase(TextureFormat.RGB24, 8192, 16, false)]
+        [TestCase(TextureFormat.DXT1, 8192, 16, true)]
+        [TestCase(TextureFormat.DXT1, 4, 4, false)]
+        [TestCase(TextureFormat.BC7, 24, 24, true)]
+        public void IsSupportedSize_FollowsTheShaderSizeTables(TextureFormat format, int width, int height, bool supported)
+        {
+            Texture2D texture = new Texture2D(width, height, format, false);
+            try
+            {
+                Assert.That(TextureEncryptManager.IsSupportedSize(texture), Is.EqualTo(supported));
+            }
+            finally
+            {
+                Object.DestroyImmediate(texture);
+            }
+        }
+
+        [Test]
+        public void DxtEncryptRejectsATextureNarrowerThanTwoBlocksWithArgumentException()
+        {
+            Texture2D texture = new Texture2D(4, 4, TextureFormat.DXT1, false);
+            try
+            {
+                Assert.Throws<System.ArgumentException>(() => new DXT1Format().Encrypt(texture, TestKeys.Default, new Chacha20()));
+            }
+            finally
+            {
+                Object.DestroyImmediate(texture);
+            }
         }
     }
 }

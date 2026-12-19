@@ -359,7 +359,7 @@ namespace Shell.Protector
                 case MaterialIssues.Issue.EmptyMainTexture: return "There are materials without a main texture.";
                 case MaterialIssues.Issue.MainTextureNotTexture2D: return "There are main textures that are not Texture2D.";
                 case MaterialIssues.Issue.UnsupportedMainTextureFormat: return "There are textures in an unsupported format.";
-                case MaterialIssues.Issue.OddMainTextureSize: return "There are textures whose size is not a multiple of 2.";
+                case MaterialIssues.Issue.OddMainTextureSize: return "There are textures whose size is not supported.";
                 default: return "";
             }
         }
@@ -512,8 +512,8 @@ namespace Shell.Protector
 
             EditorGUILayout.Space(10);
             GUILayout.Label(Lang("Fallback Options"), EditorStyles.boldLabel);
-            Hint(Lang("Opponents with Safety option turned on will see degraded textures instead of noise."));
-            var unlitLabel = new GUIContent(Lang("Unlit safety fallback"), Lang("Change all Safety Fallback settings of shader to Unlit."));
+            Hint(Lang("Players with the Safety option turned on will see degraded textures instead of noise."));
+            var unlitLabel = new GUIContent(Lang("Unlit safety fallback"), Lang("Changes the Safety Fallback setting of every shader to Unlit."));
             turnOnAllSafetyFallback.boolValue = EditorGUILayout.Toggle(unlitLabel, turnOnAllSafetyFallback.boolValue);
             fallback.intValue = EditorGUILayout.Popup(new GUIContent(Lang("Default fallback texture")), fallback.intValue, ToContents(ShellProtector.FallbackStrings));
 

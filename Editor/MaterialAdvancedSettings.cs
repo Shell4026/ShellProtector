@@ -140,7 +140,7 @@ namespace Shell.Protector
                 EditorGUILayout.ObjectField(Lang("Material"), material, typeof(Material), false);
                 EditorGUILayout.ObjectField(Lang("Main texture"), mainTex, typeof(Texture2D), false, GUILayout.Height(EditorGUIUtility.singleLineHeight));
                 filter = EditorGUILayout.Popup(new GUIContent(Lang("Texture filter"), Lang("Setting it to 'Point' may result in aliasing, but performance is better.")), filter, ToContents(ShellProtector.FilterStrings));
-                fallback = EditorGUILayout.Popup(new GUIContent(Lang("Fallback texture"), Lang("Opponents with Safety option turned on will see degraded textures instead of noise.")), fallback, ToContents(ShellProtector.FallbackStrings));
+                fallback = EditorGUILayout.Popup(new GUIContent(Lang("Fallback texture"), Lang("Players with the Safety option turned on will see degraded textures instead of noise.")), fallback, ToContents(ShellProtector.FallbackStrings));
                 if (supported)
                     mask = DrawEmission(material, mask);
                 EditorGUI.indentLevel--;
