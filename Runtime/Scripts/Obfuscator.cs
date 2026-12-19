@@ -53,17 +53,11 @@ namespace Shell.Protector
             obfuscatedBlendShapeIndex.Clear();
         }
 
+        // Clip paths start at the avatar, which can sit under other objects in the scene.
         static string GetAnimationPath(Transform transform)
         {
-            var names = new List<string>();
-            Transform current = transform;
-            while (current != null && current.parent != null)
-            {
-                names.Add(current.name);
-                current = current.parent;
-            }
-            names.Reverse();
-            return string.Join("/", names);
+            var descriptor = transform.GetComponentInParent<VRCAvatarDescriptor>(true);
+            return AnimationUtility.CalculateTransformPath(transform, descriptor != null ? descriptor.transform : transform.root);
         }
 
         // With shareNames, a shape gets the name that a shape of the same name got on an earlier mesh with shareNames.

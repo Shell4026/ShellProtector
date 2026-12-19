@@ -84,6 +84,8 @@ namespace Shell.Protector
                 resizedTexture.alphaIsTransparency = true;
 
             RenderTexture.active = null;
+            renderTexture.Release();
+            UnityEngine.Object.DestroyImmediate(renderTexture);
 
             return resizedTexture;
         }

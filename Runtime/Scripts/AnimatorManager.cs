@@ -145,7 +145,7 @@ namespace Shell.Protector
         public static string GetDecoyClipName(int decoyIndex, bool secondKeyClip, UserKey key) =>
             key.ObfuscateParameter("dclip_" + decoyIndex + (secondKeyClip ? "_b" : "_a")) + ".anim";
 
-        public static void CreateKeyAnimations(string animationDir, OutputPaths paths, AssetWriter writer, GameObject[] objs, UserKey key = null, ShaderObfuscation obfuscation = null)
+        public static void CreateKeyAnimations(string animationDir, OutputPaths paths, AssetWriter writer, GameObject[] objs, UserKey key = null, ShaderObfuscation obfuscation = null, Transform avatarRoot = null)
         {
             obfuscation = obfuscation ?? ShaderObfuscation.Identity;
             /*
@@ -176,21 +176,21 @@ namespace Shell.Protector
 
             for (int n = 0; n < ShaderObfuscation.KeyCount; ++n)
             {
-                CreateAnimatedPropertyClip(paths, writer, objs, GetKeyClipName(n, false, key), obfuscation.GetKeyProperty(n), false, obfuscation.IsKeyInverted(n), obfuscation.GetKeyBias(n));
-                CreateAnimatedPropertyClip(paths, writer, objs, GetKeyClipName(n, true, key), obfuscation.GetKeyProperty(n), true, obfuscation.IsKeyInverted(n), obfuscation.GetKeyBias(n));
+                CreateAnimatedPropertyClip(paths, writer, objs, avatarRoot, GetKeyClipName(n, false, key), obfuscation.GetKeyProperty(n), false, obfuscation.IsKeyInverted(n), obfuscation.GetKeyBias(n));
+                CreateAnimatedPropertyClip(paths, writer, objs, avatarRoot, GetKeyClipName(n, true, key), obfuscation.GetKeyProperty(n), true, obfuscation.IsKeyInverted(n), obfuscation.GetKeyBias(n));
             }
             for (int d = 0; d < obfuscation.DecoyKeyCount; ++d)
             {
-                CreateAnimatedPropertyClip(paths, writer, objs, GetDecoyClipName(d, false, key), obfuscation.GetDecoyKeyProperty(d), false, obfuscation.IsDecoyInverted(d), obfuscation.GetDecoyBias(d));
-                CreateAnimatedPropertyClip(paths, writer, objs, GetDecoyClipName(d, true, key), obfuscation.GetDecoyKeyProperty(d), true, obfuscation.IsDecoyInverted(d), obfuscation.GetDecoyBias(d));
+                CreateAnimatedPropertyClip(paths, writer, objs, avatarRoot, GetDecoyClipName(d, false, key), obfuscation.GetDecoyKeyProperty(d), false, obfuscation.IsDecoyInverted(d), obfuscation.GetDecoyBias(d));
+                CreateAnimatedPropertyClip(paths, writer, objs, avatarRoot, GetDecoyClipName(d, true, key), obfuscation.GetDecoyKeyProperty(d), true, obfuscation.IsDecoyInverted(d), obfuscation.GetDecoyBias(d));
             }
         }
 
-        static void CreateAnimatedPropertyClip(OutputPaths paths, AssetWriter writer, GameObject[] objs, string fileName, string propertyName, bool secondKeyClip, bool invert, int bias)
+        static void CreateAnimatedPropertyClip(OutputPaths paths, AssetWriter writer, GameObject[] objs, Transform avatarRoot, string fileName, string propertyName, bool secondKeyClip, bool invert, int bias)
         {
             var clip = new AnimationClip { name = Path.GetFileNameWithoutExtension(fileName) };
             foreach (var obj in objs)
-                AddKeyCurve(clip, obj, propertyName, secondKeyClip, invert, bias);
+                AddKeyCurve(clip, obj, propertyName, secondKeyClip, invert, bias, avatarRoot);
             writer.CreateAssetInFolder(clip, paths.Folders.AnimGuid, fileName);
         }
 
@@ -446,8 +446,13 @@ namespace Shell.Protector
 
         private static void AddParameterIfMissing(AnimatorController anim, AnimatorControllerParameter parameter)
         {
-            if (anim.parameters.Any(p => p.name == parameter.name))
+            AnimatorControllerParameter existing = anim.parameters.FirstOrDefault(p => p.name == parameter.name);
+            if (existing != null)
+            {
+                if (existing.type != parameter.type)
+                    Debug.LogWarningFormat("[ShellProtector] {0}: the parameter {1} is {2}, but the key layers use it as {3}.", anim.name, parameter.name, existing.type, parameter.type);
                 return;
+            }
 
             anim.AddParameter(parameter);
         }

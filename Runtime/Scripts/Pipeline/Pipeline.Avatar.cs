@@ -224,8 +224,11 @@ namespace Shell.Protector
             return copy;
         }
 
-        static Texture2D GetLargestFallback(ProcessedTexture processedTexture)
+        // GenerateFallback makes none for a texture under 128 pixels, so the list can be empty.
+        Texture2D GetLargestFallback(ProcessedTexture processedTexture)
         {
+            if (processedTexture.FallbackOptions.Count == 0)
+                return EncryptionFallback;
             int idx = processedTexture.FallbackOptions.IndexOf(processedTexture.FallbackOptions.Max());
             return processedTexture.Fallbacks[idx];
         }
@@ -277,7 +280,7 @@ namespace Shell.Protector
             string animationDir = writer.ResolveFolderPath(paths.Folders.AnimGuid);
             ShaderObfuscation obfuscation = LilToonShaders.GetObfuscation();
             GameObject[] targets = Result.meshes.Where(m => m != null).ToArray();
-            AnimatorManager.CreateKeyAnimations(OutputPaths.Combine(settings.RuntimeDir, "Animations"), paths, writer, targets, settings.UserKey, obfuscation);
+            AnimatorManager.CreateKeyAnimations(OutputPaths.Combine(settings.RuntimeDir, "Animations"), paths, writer, targets, settings.UserKey, obfuscation, Avatar.transform);
             AnimatorManager.AddKeyLayer(fx, animationDir, settings.KeySize, settings.SyncSize, 3.0f, settings.UserKey, settings.EnableBroadcastControl, obfuscation.DecoyKeyCount);
             Result.keyAnimatedMeshes.UnionWith(targets);
         }
