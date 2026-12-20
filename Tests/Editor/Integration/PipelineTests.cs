@@ -101,31 +101,33 @@ namespace Shell.Protector.Tests.Integration
             AnimationClip materialClip = (AnimationClip)originalState.motion;
             AnimationClip blendShapeClip = CreateBlendShapeClip(name);
 
+            // The build can reload the trees from disk. AddChild on a saved tree doesn't mark it dirty right away, so its
+            // children would be lost, and a reloaded tree can have a new C# wrapper, so the checks don't use SameAs.
             BlendTree inner = new BlendTree { name = "Inner" };
-            TestAssetScope.CreateAsset(inner, name + "/inner.asset");
             inner.AddChild(blendShapeClip);
+            TestAssetScope.CreateAsset(inner, name + "/inner.asset");
             BlendTree outer = new BlendTree { name = "Outer" };
-            TestAssetScope.CreateAsset(outer, name + "/outer.asset");
             outer.AddChild(materialClip);
             outer.AddChild(inner);
+            TestAssetScope.CreateAsset(outer, name + "/outer.asset");
             originalState.motion = outer;
             AssetDatabase.SaveAssets();
 
             GameObject encryptedAvatar = fixture.Protector.Encrypt(false);
             sceneObjects.Add(encryptedAvatar);
 
-            Assert.That(originalState.motion, Is.SameAs(outer));
+            Assert.That(originalState.motion, Is.EqualTo(outer));
             Assert.That(outer.children.Select(c => c.motion), Is.EqualTo(new Motion[] { materialClip, inner }));
-            Assert.That(inner.children.Single().motion, Is.SameAs(blendShapeClip));
+            Assert.That(inner.children.Single().motion, Is.EqualTo(blendShapeClip));
             Assert.That(AnimatorManager.IsMaterialInClip(materialClip, fixture.Material), Is.True);
             Assert.That(AnimationUtility.GetCurveBindings(blendShapeClip).Single().propertyName, Is.EqualTo("blendShape.Smile"));
 
             AnimatorController encryptedFx = Pipeline.GetFx(encryptedAvatar);
             BlendTree encryptedOuter = encryptedFx.layers[0].stateMachine.states[0].state.motion as BlendTree;
-            Assert.That(encryptedOuter, Is.Not.Null.And.Not.SameAs(outer));
+            Assert.That(encryptedOuter, Is.Not.Null.And.Not.EqualTo(outer));
             Assert.That(AssetDatabase.GetAssetPath(encryptedOuter), Is.EqualTo(AssetDatabase.GetAssetPath(encryptedFx)));
             BlendTree encryptedInner = encryptedOuter.children[1].motion as BlendTree;
-            Assert.That(encryptedInner, Is.Not.Null.And.Not.SameAs(inner));
+            Assert.That(encryptedInner, Is.Not.Null.And.Not.EqualTo(inner));
             Assert.That(AssetDatabase.GetAssetPath(encryptedInner), Is.EqualTo(AssetDatabase.GetAssetPath(encryptedFx)));
 
             Material encryptedMaterial = encryptedAvatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>().sharedMaterial;

@@ -82,10 +82,11 @@ namespace Shell.Protector.Tests.Integration
 
             Obfuscate(rig);
 
-            Assert.That(rig.Generated.sharedMaterial, Is.SameAs(rig.GeneratedMaterial));
+            // Renaming an asset reloads it, which can give it a new C# wrapper, so these compare the Unity objects.
+            Assert.That(rig.Generated.sharedMaterial, Is.EqualTo(rig.GeneratedMaterial));
             AssertNamedLikeItsFile(rig.GeneratedMaterial, "GeneratedMaterial");
             AssertNamedLikeItsFile(rig.GeneratedTexture, "GeneratedTexture");
-            Assert.That(rig.GeneratedMaterial.mainTexture, Is.SameAs(rig.GeneratedTexture));
+            Assert.That(rig.GeneratedMaterial.mainTexture, Is.EqualTo(rig.GeneratedTexture));
 
             Assert.That(rig.Body.sharedMesh, Is.SameAs(rig.UserMesh));
             Assert.That(rig.UserMesh.name, Is.EqualTo("UserMesh"), "copying a mesh costs a full copy");
@@ -164,6 +165,8 @@ namespace Shell.Protector.Tests.Integration
             // Modular Avatar's clone of the FX lives in memory until NDMF saves it.
             var fx = new AnimatorController { name = "FX" };
             fx.AddLayer("Hat Toggle");
+            // The blend tree's default parameter; Unity logs an error when the controller doesn't have it.
+            fx.AddParameter("Blend", AnimatorControllerParameterType.Float);
             AnimatorControllerLayer[] layers = fx.layers;
             layers[0].avatarMask = rig.UserMask;
             fx.layers = layers;

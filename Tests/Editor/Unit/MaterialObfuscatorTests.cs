@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.TestTools.Utils;
 
 namespace Shell.Protector.Tests.Unit
 {
@@ -172,7 +173,8 @@ namespace Shell.Protector.Tests.Unit
             Assert.That(material.GetFloat("_ZWrite"), Is.EqualTo(0f));
             Assert.That(material.GetFloat("_AnimatedValue"), Is.EqualTo(5f), "Thry marks it animated.");
             Assert.That(material.GetFloat("_Key0"), Is.EqualTo(42f), "Only the encrypted copy has it.");
-            Assert.That(material.GetColor("_Color"), Is.EqualTo(new Color(0.5f, 0.25f, 0.125f, 1f)), "Fallback shaders read it.");
+            // In linear color space a color is stored converted, so it doesn't come back bit for bit.
+            Assert.That(material.GetColor("_Color"), Is.EqualTo(new Color(0.5f, 0.25f, 0.125f, 1f)).Using(ColorEqualityComparer.Instance), "Fallback shaders read it.");
             Assert.That(material.GetTexture("_MainTex"), Is.EqualTo(texture));
             Assert.That(material.GetTextureScale("_MainTex"), Is.EqualTo(new Vector2(2f, 2f)));
             Assert.That(material.GetTexture("_PastedTex"), Is.EqualTo(texture));
