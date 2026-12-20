@@ -352,11 +352,12 @@ namespace Shell.Protector
             }
         }
 
+        // Only this avatar's own output folder: the output root also holds the assets of other avatars.
         bool IsWritableAsset(Object asset)
         {
             if (!EditorUtility.IsPersistent(asset))
                 return true;
-            return AssetDatabase.GetAssetPath(asset).StartsWith(paths.Root + "/", StringComparison.Ordinal);
+            return AssetDatabase.GetAssetPath(asset).StartsWith(paths.Avatar + "/", StringComparison.Ordinal);
         }
 
         VRCExpressionParameters RewriteExpressionParameters(VRCExpressionParameters parameters)
