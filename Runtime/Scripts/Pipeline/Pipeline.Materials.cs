@@ -188,7 +188,7 @@ namespace Shell.Protector
             Shader encryptedShader;
             using (timings.Measure("shaders"))
             {
-                encryptedShader = GetEncryptedShader(mat, source, injector, processedTexture.Encrypted.Texture1, auxiliary, secrets, obfuscation, tempLockFolder);
+                encryptedShader = GetEncryptedShader(mat, source, option, injector, processedTexture.Encrypted.Texture1, auxiliary, secrets, obfuscation, tempLockFolder);
                 if (encryptedShader == null)
                     return;
             }
@@ -253,25 +253,43 @@ namespace Shell.Protector
             return secrets;
         }
 
-        // Reuses the Poiyomi copy injected by an earlier build if it bakes the same secrets and obfuscation; lilToon always takes the project's copy.
-        Shader GetEncryptedShader(Material mat, Material source, Injector injector, Texture2D encryptedTexture, AuxiliaryTextures auxiliary, ShaderSecrets secrets, ShaderObfuscation obfuscation, string tempLockFolder)
+        // Reuses the Poiyomi copy injected by an earlier build if it bakes the same options, secrets and obfuscation; lilToon always takes the project's copy.
+        Shader GetEncryptedShader(Material mat, Material source, ShellProtector.MatOption option, Injector injector, Texture2D encryptedTexture, AuxiliaryTextures auxiliary, ShaderSecrets secrets, ShaderObfuscation obfuscation, string tempLockFolder)
         {
-            Shader encryptedShader = shaderManager.IsLilToon(source.shader) ? null : history.IsEncryptedBefore(source.shader, secrets, obfuscation);
+            int filter = option != null ? option.Filter : settings.Filter;
+            string options = EncryptedHistory.GetBakedOptions(filter, auxiliary);
+            // A shader locked only for this build is deleted when it ends, so its copy is found by content instead.
+            string temporaryKey = IsInsideFolder(AssetDatabase.GetAssetPath(source.shader), tempLockFolder)
+                ? EncryptedHistory.GetTemporaryKey(source.shader, string.Join("|", settings.RuntimeDir, options, JsonUtility.ToJson(secrets), JsonUtility.ToJson(obfuscation)))
+                : null;
+            Shader encryptedShader = null;
+            if (temporaryKey != null)
+                encryptedShader = history.FindTemporaryCopy(temporaryKey);
+            else if (!shaderManager.IsLilToon(source.shader))
+                encryptedShader = history.IsEncryptedBefore(source.shader, options, secrets, obfuscation);
             if (EmissionEncryption.SupportsEmission(encryptedShader) && BC7Format.SupportsShader(encryptedShader) && VertexEncryption.HasProperty(encryptedShader))
+            {
+                paths.ClaimShaderFolder(mat, encryptedShader);
+                if (temporaryKey != null)
+                    history.SaveTemporaryCopy(temporaryKey, encryptedShader, OriginalOf(mat), filter);
+                Debug.LogFormat("{0} : reused injected shader {1}", mat.name, AssetDatabase.GetAssetPath(encryptedShader));
                 return encryptedShader;
+            }
 
             try
             {
                 string shaderDir = writer.ResolveFolderPath(paths.EnsureShaderFolder(writer, mat));
+                history.ForgetCopiesIn(shaderDir);
                 encryptedShader = injector.Inject(source, OutputPaths.Combine(settings.RuntimeDir, "Shader/Protector.cginc"), shaderDir, encryptedTexture, auxiliary);
                 if (encryptedShader == null)
                 {
                     Debug.LogErrorFormat("{0}: Injection failed", mat.name);
                     return null;
                 }
-                // Shaders written inside _LockTemp are deleted when the build ends, so recording them would append dead entries each build.
-                if (!IsInsideFolder(AssetDatabase.GetAssetPath(source.shader), tempLockFolder))
-                    history.Save(source.shader, encryptedShader, secrets, obfuscation);
+                if (temporaryKey != null)
+                    history.SaveTemporaryCopy(temporaryKey, encryptedShader, OriginalOf(mat), filter);
+                else
+                    history.Save(source.shader, encryptedShader, secrets, obfuscation, options);
                 return encryptedShader;
             }
             catch (UnityException e)
@@ -280,6 +298,8 @@ namespace Shell.Protector
                 return null;
             }
         }
+
+        Material OriginalOf(Material mat) => settings.OriginalMaterials.TryGetValue(mat, out Material original) ? original : mat;
 
         static bool IsInsideFolder(string assetPath, string folderPath)
         {

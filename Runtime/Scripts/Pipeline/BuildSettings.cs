@@ -46,6 +46,8 @@ namespace Shell.Protector
         public List<string> ParameterExclusions { get; set; } = new List<string>();
         public List<Material> Materials { get; set; } = new List<Material>();
         public Dictionary<Material, ShellProtector.MatOption> MaterialOptions { get; set; } = new Dictionary<Material, ShellProtector.MatOption>();
+        // The user's material behind each copy that an earlier build tool put on the avatar (MaterialCopies).
+        public Dictionary<Material, Material> OriginalMaterials { get; } = new Dictionary<Material, Material>();
         public List<SkinnedMeshRenderer> ObfuscationRenderers { get; set; } = new List<SkinnedMeshRenderer>();
     }
 }

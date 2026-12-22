@@ -402,7 +402,7 @@ namespace Shell.Protector
                 Shader shader = material.shader;
                 report.AppendLine("  Shader: " + (shader != null ? shader.name + " (" + ShaderKind(material) + ")" : "none"));
                 if (shader != null && assetManager.IsPoiyomi(shader))
-                    report.AppendLine("  Reused injected shader: " + (protector.IsEncryptedBefore(shader) != null));
+                    report.AppendLine("  Reused injected shader: " + (protector.FindInjectedShader(material, option != null ? option.Filter : settings.Filter) != null));
                 if (option == null)
                     report.AppendLine("  Option: default (active)");
                 else

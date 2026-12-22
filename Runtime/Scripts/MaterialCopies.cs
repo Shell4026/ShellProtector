@@ -48,6 +48,7 @@ namespace Shell.Protector
                 if (!copies.TryGetValue(original, out List<Material> list))
                     copies[original] = list = new List<Material>();
                 list.Add(material);
+                settings.OriginalMaterials[material] = original;
             }
 
             // The original stays in the list: a material swap that VRCFury adds later still points at it.

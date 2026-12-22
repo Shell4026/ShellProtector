@@ -172,6 +172,39 @@ namespace Shell.Protector.Tests.Integration
         }
 
         [Test]
+        public void PoiyomiInjectedShader_IsReusedOnlyWithTheSameFilter()
+        {
+            Fixture fixture = CreateFixture("PoiyomiFilterReuse", FindSupportedShader(".poiyomi/Poiyomi Toon"));
+            AssetManager.GetInstance().LockShader(fixture.Material);
+
+            Shader Encrypt(ShellProtectorTextureFilter filter)
+            {
+                fixture.Protector.materialOptions[fixture.Material] = new ShellProtector.MatOption { Filter = (int)filter };
+                fixture.Protector.SaveMatOption();
+                GameObject encryptedAvatar = fixture.Protector.Encrypt(false);
+                sceneObjects.Add(encryptedAvatar);
+                Shader injected = GetBodyMaterial(encryptedAvatar).shader;
+                bool bilinear = File.ReadAllText(AssetDatabase.GetAssetPath(injected)).Contains("= DecryptTextureBilinear(");
+                Assert.That(bilinear, Is.EqualTo(filter == ShellProtectorTextureFilter.Bilinear), "The shader must use the chosen filter: " + filter);
+                return injected;
+            }
+
+            Encrypt(ShellProtectorTextureFilter.Bilinear);
+            Shader point = Encrypt(ShellProtectorTextureFilter.Point);
+            Assert.That(fixture.Protector.FindInjectedShader(fixture.Material, (int)ShellProtectorTextureFilter.Point), Is.EqualTo(point));
+            Assert.That(fixture.Protector.FindInjectedShader(fixture.Material, (int)ShellProtectorTextureFilter.Bilinear), Is.Null);
+
+            // A reused file isn't written again.
+            string path = AssetDatabase.GetAssetPath(point);
+            System.DateTime written = File.GetLastWriteTimeUtc(path);
+            string unused = Path.GetDirectoryName(Path.GetDirectoryName(path)).Replace('\\', '/') + "/Unused";
+            TestAssetScope.EnsureFolder(unused);
+            Assert.That(AssetDatabase.GetAssetPath(Encrypt(ShellProtectorTextureFilter.Point)), Is.EqualTo(path));
+            Assert.That(File.GetLastWriteTimeUtc(path), Is.EqualTo(written), "The same filter should reuse the shader.");
+            Assert.That(AssetDatabase.IsValidFolder(unused), Is.False, "Cleaning the output folder should delete the shaders the build doesn't use.");
+        }
+
+        [Test]
         public void PoiyomiEncryptedMaterial_WithTamperedKey_RendersCorruptedOutput()
         {
             Shader shader = FindSupportedShader(".poiyomi/Poiyomi Toon");

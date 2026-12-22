@@ -72,6 +72,8 @@ namespace Shell.Protector
             }
 
             EncryptMaterials();
+            if (settings.DeleteFolders)
+                paths.DeleteUnusedShaders(writer, Result.encryptedMaterials.Values.Select(m => m.shader));
 
             using (timings.Measure("parameters"))
                 AddKeyParameters();

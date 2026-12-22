@@ -336,14 +336,16 @@ namespace Shell.Protector
             materialOptions.Clear();
         }
 
-        // The injected copy of the shader that the next build reuses, if any.
-        public Shader IsEncryptedBefore(Shader shader, ShaderSecrets secrets = null)
+        // The injected copy of the material's shader that the next build reuses, if any.
+        public Shader FindInjectedShader(Material material, int filter)
         {
             var history = AssetDatabase.LoadAssetAtPath<EncryptedHistory>(OutputPaths.HistoryPath(ResolveOutputAssetDir()));
             if (history == null)
                 return null;
             history.LoadData();
-            return history.IsEncryptedBefore(shader, secrets);
+            string options = EncryptedHistory.GetBakedOptions(filter, AuxiliaryTextures.Of(material));
+            Shader injected = history.IsEncryptedBefore(material.shader, options);
+            return injected != null ? injected : history.FindTemporaryCopy(material, options);
         }
         // PBKDF2 is slow on purpose, so the result is reused until the inputs change.
         public UserKey GetUserKey()

@@ -14,8 +14,8 @@ namespace Shell.Protector
         readonly LanguageManager lang = LanguageManager.GetInstance();
 
         Vector2 scroll = Vector2.zero;
-        // IsEncryptedBefore hashes the whole shader file, too slow for every repaint.
-        readonly Dictionary<Shader, bool> reusedShaders = new Dictionary<Shader, bool>();
+        // FindInjectedShader hashes the whole shader file, too slow for every repaint.
+        readonly Dictionary<Material, bool> reusedShaders = new Dictionary<Material, bool>();
 
         [NonSerialized] GUIStyle titleStyle;
         [NonSerialized] GUIStyle materialStyle;
@@ -125,8 +125,8 @@ namespace Shell.Protector
             GUILayout.FlexibleSpace();
             if (supported && assetManager.IsPoiyomi(material.shader))
             {
-                if (!reusedShaders.TryGetValue(material.shader, out bool reused))
-                    reusedShaders[material.shader] = reused = EmissionEncryption.SupportsEmission(protector.IsEncryptedBefore(material.shader));
+                if (!reusedShaders.TryGetValue(material, out bool reused))
+                    reusedShaders[material] = reused = EmissionEncryption.SupportsEmission(protector.FindInjectedShader(material, option.Filter));
                 GUILayout.Label(new GUIContent(Lang(reused ? "Encrypted shader" : "New shader"),
                     Lang(reused ? "A shader injected before is reused." : "The shader is injected and compiled on this build.")), EditorStyles.miniLabel);
             }
@@ -149,6 +149,7 @@ namespace Shell.Protector
             if (active != option.Active || filter != option.Filter || fallback != option.Fallback || mask != option.EmissionMask)
             {
                 Undo.RecordObject(protector, "Change material options");
+                reusedShaders.Remove(material);
                 option.Active = active;
                 option.Filter = filter;
                 option.Fallback = fallback;

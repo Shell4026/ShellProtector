@@ -69,6 +69,84 @@ namespace Shell.Protector.Tests.Integration
             AssertNoTempLockFolder();
         }
 
+        // LightController unlocks its copies, so they are locked again in a temporary folder on every build.
+        [Test]
+        public void NyaPPuLightController_SecondBuild_ReusesInjectedShader()
+        {
+            Type component = FindComponentType();
+            Material material = CreateLockedMaterial("NlcReuse");
+
+            GameObject referenceAvatar = CreateAvatar("NlcReuseRef", material, component);
+            AvatarProcessor.ProcessAvatar(referenceAvatar);
+            Color32[] expected = S.RenderMaterial(Body(referenceAvatar).sharedMaterial);
+
+            (GameObject avatar, _) = BuildWithLightController(material, component);
+            Shader first = Body(avatar).sharedMaterial.shader;
+            string path = AssetDatabase.GetAssetPath(first);
+            DateTime written = File.GetLastWriteTimeUtc(path);
+            // The build removes the component from its avatar.
+            ShellProtector settings = AddProtector(CreateAvatar("NlcReuseSettings", material, null), material, false);
+            Assert.That(settings.FindInjectedShader(material, (int)ShellProtectorTextureFilter.Point), Is.EqualTo(first), "The settings window should show the shader as reused.");
+            Assert.That(settings.FindInjectedShader(material, (int)ShellProtectorTextureFilter.Bilinear), Is.Null);
+
+            (GameObject secondAvatar, ShellProtector protector) = BuildWithLightController(material, component);
+            Material second = Body(secondAvatar).sharedMaterial;
+            // A shader injected again at the same path also equals the first one, so the file must not have been written.
+            Assert.That(AssetDatabase.GetAssetPath(second.shader), Is.EqualTo(path));
+            Assert.That(File.GetLastWriteTimeUtc(path), Is.EqualTo(written), "The shader should be reused.");
+            AssertEncryptedCopy(second, Body(secondAvatar).sharedMesh, protector, expected);
+        }
+
+        (GameObject, ShellProtector) BuildWithLightController(Material material, Type component)
+        {
+            GameObject avatar = CreateAvatar("NlcReuse", material, component);
+            ShellProtector protector = AddProtector(avatar, material, false);
+            SetOption(protector, material, new ShellProtector.MatOption { Filter = (int)ShellProtectorTextureFilter.Point });
+            AvatarProcessor.ProcessAvatar(avatar);
+            return (avatar, protector);
+        }
+
+        [Test]
+        public void InMemoryPoiyomi_ReusesInjectedShaderOnlyForTheSameContent()
+        {
+            Shader shader = S.FindSupportedShader(ShaderName);
+            Texture2D texture = S.CreateSrgbPatternTexture(TextureSize, TextureSize, true);
+            texture = AssetDatabase.LoadAssetAtPath<Texture2D>(TestAssetScope.CreateAsset(texture, "InMemoryReuse/texture.asset"));
+            Material NewMaterial(float cutoff)
+            {
+                var material = new Material(shader) { name = "InMemoryReuseMat", mainTexture = texture };
+                material.SetFloat("_Cutoff", cutoff);
+                return material;
+            }
+
+            Shader first = BuildInMemory(NewMaterial(0.25f), ShellProtectorTextureFilter.Point);
+            string path = AssetDatabase.GetAssetPath(first);
+            DateTime written = File.GetLastWriteTimeUtc(path);
+            Assert.That(AssetDatabase.GetAssetPath(BuildInMemory(NewMaterial(0.25f), ShellProtectorTextureFilter.Point)), Is.EqualTo(path));
+            Assert.That(File.GetLastWriteTimeUtc(path), Is.EqualTo(written), "Same content");
+
+            // Both write into the first copy's folder, so its entry must not be used afterwards.
+            BuildInMemory(NewMaterial(0.25f), ShellProtectorTextureFilter.Bilinear);
+            Shader bilinear = BuildInMemory(NewMaterial(0.25f), ShellProtectorTextureFilter.Bilinear);
+            Assert.That(File.ReadAllText(AssetDatabase.GetAssetPath(bilinear)), Does.Contain("= DecryptTextureBilinear("));
+            Shader point = BuildInMemory(NewMaterial(0.25f), ShellProtectorTextureFilter.Point);
+            Assert.That(File.ReadAllText(AssetDatabase.GetAssetPath(point)), Does.Not.Contain("= DecryptTextureBilinear("));
+
+            string code = File.ReadAllText(AssetDatabase.GetAssetPath(point));
+            Shader changed = BuildInMemory(NewMaterial(0.75f), ShellProtectorTextureFilter.Point);
+            Assert.That(File.ReadAllText(AssetDatabase.GetAssetPath(changed)), Is.Not.EqualTo(code), "Changed content");
+        }
+
+        Shader BuildInMemory(Material material, ShellProtectorTextureFilter filter)
+        {
+            GameObject avatar = CreateAvatar("InMemoryReuse", material, null);
+            ShellProtector protector = AddProtector(avatar, material, false);
+            SetOption(protector, material, new ShellProtector.MatOption { Filter = (int)filter });
+            Assert.That(protector.EncryptWithoutObfuscation(NdmfPlugin.OriginalOf), Is.Not.Null);
+            AssertNoTempLockFolder();
+            return Body(avatar).sharedMaterial.shader;
+        }
+
         [Test]
         public void InactiveMaterial_NyaPPuLightController_IsNotEncrypted()
         {

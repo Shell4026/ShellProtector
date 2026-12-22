@@ -77,9 +77,9 @@ namespace Shell.Protector
 
             if (deleteExistingChildren)
             {
+                // Not the shaders: this build may reuse them. DeleteUnusedShaders cleans that folder afterwards.
                 writer.DeleteAsset(Anim);
                 writer.DeleteAsset(Mat);
-                writer.DeleteAsset(Shader);
                 writer.DeleteAsset(Tex);
                 writer.DeleteAsset(Mesh);
             }
@@ -109,6 +109,24 @@ namespace Shell.Protector
             if (material != null)
                 shaderFolderGuids[material] = folderGuid;
             return folderGuid;
+        }
+
+        public void DeleteUnusedShaders(AssetWriter writer, IEnumerable<Shader> used)
+        {
+            var usedFolders = new HashSet<string>(used.Select(FolderOf));
+            foreach (string folder in AssetDatabase.GetSubFolders(Shader))
+            {
+                if (!usedFolders.Contains(folder))
+                    writer.DeleteAsset(folder);
+            }
+        }
+
+        static string FolderOf(Shader shader) => Normalize(Path.GetDirectoryName(AssetDatabase.GetAssetPath(shader)));
+
+        // Keeps the folder of a copy reused in this build from going to another material with the same name.
+        public void ClaimShaderFolder(Material material, Shader encryptedShader)
+        {
+            shaderFolderGuids[material] = AssetDatabase.AssetPathToGUID(FolderOf(encryptedShader));
         }
 
         static string GuidSuffix(Object asset)

@@ -32,11 +32,11 @@ namespace Shell.Protector
                 foreach (var t in mat.GetTexturePropertyNames())
                 {
                     if (t == "_RimTex")
-                        others.LimTexture = (Texture2D)mat.GetTexture(t);
+                        others.LimTexture = mat.GetTexture(t) as Texture2D;
                     else if (t == "_Rim2Tex")
-                        others.LimTexture2 = (Texture2D)mat.GetTexture(t);
+                        others.LimTexture2 = mat.GetTexture(t) as Texture2D;
                     else if (t == "_OutlineTexture")
-                        others.OutlineTexture = (Texture2D)mat.GetTexture(t);
+                        others.OutlineTexture = mat.GetTexture(t) as Texture2D;
                 }
             }
             else if (shaderManager.IsLilToon(mat.shader))
@@ -44,11 +44,11 @@ namespace Shell.Protector
                 foreach (var t in mat.GetTexturePropertyNames())
                 {
                     if (t == "_RimColorTex")
-                        others.LimTexture = (Texture2D)mat.GetTexture(t);
+                        others.LimTexture = mat.GetTexture(t) as Texture2D;
                     else if (t == "_OutlineTex")
-                        others.OutlineTexture = (Texture2D)mat.GetTexture(t);
+                        others.OutlineTexture = mat.GetTexture(t) as Texture2D;
                     else if (t == "_RimShadeMask")
-                        others.LimShadeTexture = (Texture2D)mat.GetTexture(t);
+                        others.LimShadeTexture = mat.GetTexture(t) as Texture2D;
                 }
             }
             return others;
