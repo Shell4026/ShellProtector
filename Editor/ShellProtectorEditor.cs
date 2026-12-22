@@ -70,6 +70,7 @@ namespace Shell.Protector
         [NonSerialized] GUIStyle newVersionStyle;
         [NonSerialized] GUIStyle sectionStyle;
         [NonSerialized] GUIStyle warningStyle;
+        [NonSerialized] GUIStyle hintStyle;
 
         private string Lang(string word)
         {
@@ -185,9 +186,13 @@ namespace Shell.Protector
             newVersionStyle = new GUIStyle(versionStyle) { fontStyle = FontStyle.Bold };
             sectionStyle = new GUIStyle(EditorStyles.boldLabel) { fontSize = 16, fixedHeight = 0 };
             warningStyle = new GUIStyle(EditorStyles.helpBox) { fontSize = EditorStyles.boldLabel.fontSize, fontStyle = FontStyle.Bold, wordWrap = true };
+            hintStyle = new GUIStyle(EditorStyles.wordWrappedMiniLabel);
         }
 
-        const float SectionSpacing = 20;
+        const float SectionSpacing = 10;
+        const float IndentWidth = 15;
+        // Unity's default label column cuts off the longer option names in a narrow inspector.
+        const float MinLabelWidth = 180;
 
         void BeginSection(string title)
         {
@@ -198,6 +203,19 @@ namespace Shell.Protector
         static void EndSection()
         {
             EditorGUILayout.Space(SectionSpacing);
+            Rect line = GUILayoutUtility.GetRect(0, 1, GUILayout.ExpandWidth(true));
+            EditorGUI.DrawRect(line, new Color(0.5f, 0.5f, 0.5f, 0.4f));
+            EditorGUILayout.Space(SectionSpacing);
+        }
+
+        static void SubHeader(string title)
+        {
+            GUILayout.Label(title, EditorStyles.boldLabel);
+        }
+
+        void Option(SerializedProperty property, string label, string tooltip = "")
+        {
+            EditorGUILayout.PropertyField(property, new GUIContent(Lang(label), Lang(tooltip)));
         }
 
         // EditorGUILayout.Foldout keeps a single-line rect whatever the font size, so a large title would miss its clicks.
@@ -222,9 +240,12 @@ namespace Shell.Protector
             return expanded;
         }
 
-        static void Hint(string text)
+        // GUILayout ignores the indent level, and EditorGUILayout measures wrapped text in a horizontal group (see DrawOsc).
+        void Hint(string text)
         {
-            GUILayout.Label(text, EditorStyles.wordWrappedMiniLabel);
+            RectOffset padding = EditorStyles.wordWrappedMiniLabel.padding;
+            hintStyle.padding = new RectOffset(padding.left + (int)(EditorGUI.indentLevel * IndentWidth), padding.right, padding.top, padding.bottom);
+            GUILayout.Label(text, hintStyle);
         }
 
         public override void OnInspectorGUI()
@@ -232,6 +253,8 @@ namespace Shell.Protector
             root = target as ShellProtector;
             InitStyles();
             serializedObject.Update();
+            float labelWidth = EditorGUIUtility.labelWidth;
+            EditorGUIUtility.labelWidth = Mathf.Max(labelWidth, MinLabelWidth);
 
             DrawHeader();
             DrawTargets();
@@ -242,6 +265,7 @@ namespace Shell.Protector
             DrawEncrypt();
             DrawDebug();
 
+            EditorGUIUtility.labelWidth = labelWidth;
             serializedObject.ApplyModifiedProperties();
         }
 
@@ -288,7 +312,7 @@ namespace Shell.Protector
 
             if (shaders.Count == 0)
                 EditorGUILayout.HelpBox(Lang("No supported shader (lilToon, Poiyomi) was found in the project."), MessageType.Warning);
-            EditorGUILayout.Space(SectionSpacing);
+            EndSection();
         }
 
         void DrawTargets()
@@ -312,17 +336,28 @@ namespace Shell.Protector
             else
                 Hint(Lang("Encrypting too many objects can cause lag when loading avatars in-game."));
 
-            if (GUILayout.Button(new GUIContent(Lang("Material advanced settings"), Lang("Filter, fallback and emission encryption per material."))))
-                MaterialAdvancedSettings.ShowWindow(root);
-            DrawMemoryEstimate();
             // Checked on layout only: the repaint that follows must draw the same boxes.
             if (Event.current.type == EventType.Layout)
                 materialWarnings = CollectMaterialWarnings();
             foreach (string warning in materialWarnings)
                 EditorGUILayout.HelpBox(warning, MessageType.Warning);
+            DrawMemoryEstimate();
             int emissionMaps = root.CountEncryptedEmissionMaps(out int emissionMaterials);
             if (emissionMaps > 0)
                 Hint(string.Format(Lang("Emission encryption: {0} maps in {1} materials"), emissionMaps, emissionMaterials));
+
+            if (GUILayout.Button(new GUIContent(Lang("Material advanced settings"), Lang("Filter, fallback and emission encryption per material."))))
+                MaterialAdvancedSettings.ShowWindow(root);
+
+            EditorGUILayout.Space(4);
+            Option(encryptVertices, "Vertex encryption (experimental)", "Moves the vertices of meshes drawn only with encrypted materials and turns their normals a little. The shader puts them back with the key, so a ripped mesh keeps the distorted shape.");
+            if (encryptVertices.boolValue)
+            {
+                EditorGUI.indentLevel++;
+                Option(vertexStrength, "Strength", "How far the vertices move while the avatar is locked. At 1 they move up to about 1.2% of the eye height.");
+                Hint(Lang("Meshes that also use unencrypted materials or cloth, and tessellation shaders, keep their shape."));
+                EditorGUI.indentLevel--;
+            }
             EndSection();
         }
 
@@ -378,21 +413,29 @@ namespace Shell.Protector
 
         void DrawObfuscation()
         {
-            BeginSection(Lang("BlendShape obfuscation"));
+            BeginSection(Lang("Obfuscation"));
+
+            SubHeader(Lang("BlendShape obfuscation"));
             obfuscationList.DoLayoutList();
-            bPreserveMMD.boolValue = EditorGUILayout.Toggle(Lang("Preserve MMD BlendShapes"), bPreserveMMD.boolValue);
-            var hierarchyLabel = new GUIContent(Lang("Hierarchy obfuscation (experimental)"), Lang("Renames every GameObject of the avatar and rewrites the animation paths, so a ripped avatar has meaningless names."));
-            obfuscateHierarchy.boolValue = EditorGUILayout.Toggle(hierarchyLabel, obfuscateHierarchy.boolValue);
-            var assetsLabel = new GUIContent(Lang("Asset name obfuscation (experimental)"), Lang("Renames the materials, animations, animator layers and states, menus and generated textures and meshes. Shaders and your own textures, meshes and audio keep their names."));
-            obfuscateAssets.boolValue = EditorGUILayout.Toggle(assetsLabel, obfuscateAssets.boolValue);
-            var parametersLabel = new GUIContent(Lang("Parameter obfuscation (experimental)"), Lang("Renames the parameters the avatar itself changes. Parameters only OSC or VRChat set, such as face tracking, keep their names."));
-            obfuscateParameters.boolValue = EditorGUILayout.Toggle(parametersLabel, obfuscateParameters.boolValue);
+            Option(bPreserveMMD, "Preserve MMD BlendShapes");
+
+            EditorGUILayout.Space(10);
+            SubHeader(Lang("Other obfuscation"));
+            Option(obfuscateMaterials, "Material obfuscation", "Resets the material values that the locked shader doesn't read, so a ripped material doesn't show the settings.");
+            EditorGUI.indentLevel++;
+            Hint(Lang("Works only with Poiyomi."));
+            EditorGUI.indentLevel--;
+            Option(obfuscateHierarchy, "Hierarchy obfuscation", "Renames every GameObject of the avatar and rewrites the animation paths, so a ripped avatar has meaningless names.");
+            Option(obfuscateAssets, "Asset name obfuscation", "Renames the materials, animations, animator layers and states, menus and generated textures and meshes. Shaders and your own textures, meshes and audio keep their names.");
+            Option(obfuscateParameters, "Parameter obfuscation", "Renames the parameters the avatar itself changes. Parameters only OSC or VRChat set, such as face tracking, keep their names.");
             if (obfuscateParameters.boolValue)
             {
+                EditorGUI.indentLevel++;
                 Hint(Lang("Add the parameters an OSC app reads, such as haptics or leash parameters. End a name with * to keep every parameter that starts with it."));
+                EditorGUI.indentLevel--;
                 parameterExclusionList.DoLayoutList();
             }
-            Hint(Lang("Applied only when the avatar is uploaded or enters Play mode, after every other tool."));
+            Hint(Lang("Hierarchy, asset name and parameter obfuscation are applied only when the avatar is uploaded or enters Play mode, after every other tool."));
             EndSection();
         }
 
@@ -409,7 +452,8 @@ namespace Shell.Protector
             showPassword = GUILayout.Toggle(showPassword, Lang("Show"), GUI.skin.button, GUILayout.Width(80));
             EditorGUILayout.EndHorizontal();
 
-            EditorGUILayout.Space(4);
+            EditorGUILayout.Space(10);
+            SubHeader(Lang("Key sync"));
             int syncIndex = Math.Max(0, Array.IndexOf(syncSizes, syncSize.intValue));
             var syncLabel = new GUIContent(Lang("Sync speed"), Lang("Number of key bytes synced at once. At 2 or higher the key syncs faster and is saved in the avatar, so the OSC program only has to run once, but more parameters are used."));
             syncIndex = EditorGUILayout.Popup(syncLabel, syncIndex, syncSizeLabels);
@@ -423,19 +467,16 @@ namespace Shell.Protector
             EditorGUILayout.Space(4);
             using (new EditorGUI.DisabledScope(syncSize.intValue < 2))
             {
-                var broadcastLabel = new GUIContent(
-                    Lang("Key broadcast control menu"),
-                    Lang("Adds a VRC menu with a Key Broadcast toggle and a one-shot Sync Once button. Costs no extra sync bits."));
-                enableBroadcastControl.boolValue = EditorGUILayout.Toggle(broadcastLabel, enableBroadcastControl.boolValue);
+                Option(enableBroadcastControl, "Key broadcast control menu", "Adds a VRC menu with a Key Broadcast toggle and a one-shot Sync Once button. Costs no extra sync bits.");
             }
             // Components added before 3.1.0 keep their serialized sync speed of 1.
             if (syncSize.intValue < 2)
                 EditorGUILayout.HelpBox(Lang("At sync speed 1 the key is sent to everyone in the instance for as long as the OSC program is running, and the Key Broadcast menu isn't available. Use sync speed 2 or higher to control when the key is sent."), MessageType.Warning);
             else if (enableBroadcastControl.boolValue)
             {
+                EditorGUI.indentLevel++;
                 Hint(Lang("Your own view stays unlocked even while broadcast is off. Sync Once sends the key once and clears the synced parameters."));
-                var targetLabel = new GUIContent(Lang("Install menu in"), Lang("The Expressions Menu the ShellProtector submenu is added to. Leave empty to add it to the root menu."));
-                EditorGUILayout.PropertyField(broadcastMenuTarget, targetLabel);
+                Option(broadcastMenuTarget, "Install menu in", "The Expressions Menu the ShellProtector submenu is added to. Leave empty to add it to the root menu.");
                 var target = broadcastMenuTarget.objectReferenceValue as VRCExpressionsMenu;
                 var avatarDescriptor = descriptor.objectReferenceValue as VRCAvatarDescriptor;
                 if (target == null)
@@ -444,6 +485,7 @@ namespace Shell.Protector
                     EditorGUILayout.HelpBox(Lang("This menu isn't in the avatar's Expressions Menu, so the ShellProtector menu won't appear. Choose a menu under the avatar's menu or leave it empty."), MessageType.Warning);
                 else if (target.controls != null && target.controls.Count >= VRCExpressionsMenu.MAX_CONTROLS)
                     EditorGUILayout.HelpBox(Lang("This menu is full. Modular Avatar will move the extra controls into a 'More' submenu."), MessageType.Info);
+                EditorGUI.indentLevel--;
             }
 
             viewModel.Refresh();
@@ -504,24 +546,19 @@ namespace Shell.Protector
             }
             EditorGUILayout.Space(4);
 
-            GUILayout.Label(Lang("Texture"), EditorStyles.boldLabel);
+            SubHeader(Lang("Texture"));
             var filterLabel = new GUIContent(Lang("Default texture filter"), Lang("Setting it to 'Point' may result in aliasing, but performance is better."));
             filter.intValue = EditorGUILayout.Popup(filterLabel, filter.intValue, ToContents(ShellProtector.FilterStrings));
-            var mipLabel = new GUIContent(Lang("Small mip texture"), Lang("It uses a smaller mipTexture to reduce memory usage and improve performance. It may look slightly different from the original when viewed from the side."));
-            bUseSmallMipTexture.boolValue = EditorGUILayout.Toggle(mipLabel, bUseSmallMipTexture.boolValue);
+            Option(bUseSmallMipTexture, "Small mip texture", "It uses a smaller mipTexture to reduce memory usage and improve performance. It may look slightly different from the original when viewed from the side.");
 
             EditorGUILayout.Space(10);
-            GUILayout.Label(Lang("Fallback Options"), EditorStyles.boldLabel);
+            SubHeader(Lang("Fallback Options"));
             Hint(Lang("Players with the Safety option turned on will see degraded textures instead of noise."));
-            var unlitLabel = new GUIContent(Lang("Unlit safety fallback"), Lang("Changes the Safety Fallback setting of every shader to Unlit."));
-            turnOnAllSafetyFallback.boolValue = EditorGUILayout.Toggle(unlitLabel, turnOnAllSafetyFallback.boolValue);
+            Option(turnOnAllSafetyFallback, "Unlit safety fallback", "Changes the Safety Fallback setting of every shader to Unlit.");
             fallback.intValue = EditorGUILayout.Popup(new GUIContent(Lang("Default fallback texture")), fallback.intValue, ToContents(ShellProtector.FallbackStrings));
 
             EditorGUILayout.Space(10);
-            GUILayout.Label(Lang("Material"), EditorStyles.boldLabel);
-            var obfuscateLabel = new GUIContent(Lang("Material obfuscation (experimental)"), Lang("Resets the material values that the locked shader doesn't read, so a ripped material doesn't show the settings."));
-            obfuscateMaterials.boolValue = EditorGUILayout.Toggle(obfuscateLabel, obfuscateMaterials.boolValue);
-            Hint(Lang("Works only with Poiyomi."));
+            SubHeader(Lang("Mesh"));
             var meshSecretLabel = new GUIContent(Lang("Bind decryption to mesh UV7"), Lang("Stores a per-build secret in mesh UV7 so textures fail to decrypt on plain quads or without the avatar's mesh."));
             // Vertex encryption turns it on at build time (BuildSettings.BindMeshSecret); the saved value is kept for when it is off.
             using (new EditorGUI.DisabledScope(encryptVertices.boolValue))
@@ -534,20 +571,8 @@ namespace Shell.Protector
                 Hint(Lang("Always on while vertex encryption is on."));
 
             EditorGUILayout.Space(10);
-            GUILayout.Label(Lang("Mesh"), EditorStyles.boldLabel);
-            var vertexLabel = new GUIContent(Lang("Vertex encryption (experimental)"), Lang("Moves the vertices of meshes drawn only with encrypted materials and turns their normals a little. The shader puts them back with the key, so a ripped mesh keeps the distorted shape."));
-            encryptVertices.boolValue = EditorGUILayout.Toggle(vertexLabel, encryptVertices.boolValue);
-            if (encryptVertices.boolValue)
-            {
-                var strengthLabel = new GUIContent(Lang("Strength"), Lang("How far the vertices move while the avatar is locked. At 1 they move up to about 1.2% of the eye height."));
-                vertexStrength.floatValue = EditorGUILayout.Slider(strengthLabel, vertexStrength.floatValue, VertexEncryption.MinStrength, 1f);
-                Hint(Lang("Meshes that also use unencrypted materials or cloth, and tessellation shaders, keep their shape."));
-            }
-
-            EditorGUILayout.Space(10);
-            GUILayout.Label(Lang("Output"), EditorStyles.boldLabel);
-            var deleteLabel = new GUIContent(Lang("Clean the output folder"), Lang("Delete folders that already exist at creation time"));
-            deleteFolders.boolValue = EditorGUILayout.Toggle(deleteLabel, deleteFolders.boolValue);
+            SubHeader(Lang("Output"));
+            Option(deleteFolders, "Clean the output folder", "Delete folders that already exist at creation time");
             if (GUILayout.Button(Lang("Delete previously encrypted files") + String.Format(" ({0})", root.GetEncryptedFoldersCount())))
             {
                 serializedObject.ApplyModifiedProperties();

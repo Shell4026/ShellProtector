@@ -31,9 +31,9 @@ If someone rips the avatar from the cache, its textures come out as noise, so th
 - Optional emission map encryption. Selected maps emit no light until the password is correct.
 - Fallback textures. Viewers whose Safety settings block shaders, or who see the avatar before it is decrypted, get a low-resolution texture instead of noise.
 - BlendShape obfuscation. BlendShape names on the selected meshes are made unreadable.
-- Hierarchy obfuscation (optional, experimental). Every object of the avatar gets an unreadable name when it is uploaded.
-- Parameter obfuscation (optional, experimental). The parameters the avatar changes itself get unreadable names when it is uploaded. Parameters that only come in through OSC, such as face tracking, keep their names.
-- Asset name obfuscation (optional, experimental). Materials, animations, animator layers and states, menus and more get unreadable names when the avatar is uploaded.
+- Hierarchy obfuscation (optional). Every object of the avatar gets an unreadable name when it is uploaded.
+- Parameter obfuscation (optional). The parameters the avatar changes itself get unreadable names when it is uploaded. Parameters that only come in through OSC, such as face tracking, keep their names.
+- Asset name obfuscation (optional). Materials, animations, animator layers and states, menus and more get unreadable names when the avatar is uploaded.
 - With Modular Avatar (NDMF), the avatar is encrypted automatically on upload, and the original avatar stays untouched.
 
 ## Requirements
@@ -132,11 +132,11 @@ Viewers whose Safety settings disable shaders see a small fallback texture inste
 
 ![fallback](https://github.com/user-attachments/assets/d3ca69b0-ff08-4793-a4e4-73269bc8efd3)
 
-### Material obfuscation (experimental)
+### Material obfuscation
 
 Works only with Poiyomi and is on by default. A locked Poiyomi shader bakes the values of the properties that aren't animated into its code, so the material's copies are never used, but a ripped material still shows every setting. This option resets those values on encrypted materials to the shader defaults, and removes values the shader doesn't have along with Thry's tag listing the enabled features. Values the shader actually reads, such as render settings and properties marked as animated, are kept.
 
-### Hierarchy obfuscation (experimental)
+### Hierarchy obfuscation
 
 Off by default. When the avatar is uploaded or enters Play mode, after every other tool (Modular Avatar, VRCFury, Avatar Optimizer and others), every GameObject of the avatar gets a random name. Animation paths, avatar masks, VRC Animator Play Audio paths and the humanoid Avatar are rebuilt for the new names. A ripped avatar keeps only meaningless names, which makes it harder to fit outfits to its bones or edit it.
 
@@ -145,7 +145,7 @@ Off by default. When the avatar is uploaded or enters Play mode, after every oth
 - Objects under a child Animator keep their names, so that Animator's animation paths stay valid.
 - Gimmicks that find objects by name at runtime may stop working.
 
-### Parameter obfuscation (experimental)
+### Parameter obfuscation
 
 Off by default. When the avatar is uploaded or enters Play mode, after every other tool, the parameters the avatar writes itself are renamed to names derived from the password. The menus, Expression Parameters, the animators (transition conditions, blend trees, state parameters), Parameter Drivers, animations that drive parameters, PhysBones, Contact Receivers and VRC Raycasts are rewritten together.
 
@@ -155,7 +155,7 @@ Off by default. When the avatar is uploaded or enters Play mode, after every oth
 - The same password gives the same names on every upload, so saved parameter values are kept. Changing the password resets them once.
 - It isn't applied to the copy made by the manual Encrypt button.
 
-### Asset name obfuscation (experimental)
+### Asset name obfuscation
 
 Off by default. When the avatar is uploaded or enters Play mode, after every other tool and the hierarchy obfuscation, the assets the avatar carries get random names.
 
