@@ -29,6 +29,7 @@ If someone rips the avatar from the cache, its textures come out as noise, so th
 
 - Main texture encryption. The texture shows as noise until the password is correct.
 - Optional emission map encryption. Selected maps emit no light until the password is correct.
+- Vertex encryption (optional, experimental). The vertices and normals of the meshes are shifted slightly. The shader puts them back once the password is correct, and a ripped mesh keeps the distorted shape.
 - Fallback textures. Viewers whose Safety settings block shaders, or who see the avatar before it is decrypted, get a low-resolution texture instead of noise.
 - BlendShape obfuscation renames and shuffles shapes on selected meshes and can also split their deformation data.
 - Hierarchy obfuscation (optional). Every object of the avatar gets an unreadable name when it is uploaded.
@@ -194,6 +195,16 @@ Off by default. During the build, ShellProtector moves UV0 islands on a mesh cop
 The build first splits large islands along triangle edges, targeting 64 pixels per piece. It retries with larger pieces if space or the vertex budget runs out. Both sides get padding from the original neighbouring pixels. Duplicate vertices retain normals, tangents, skin weights and all blend shape frames. The triangle count stays the same and the vertex count can increase by up to 15%. Cloth meshes stay intact.
 
 Groups with scrolling, decals, incompatible material swaps or no room to move keep their layout. Regenerated smaller mip levels can look different at a distance or along seams. Repacking takes extra build time without adding shader instructions.
+
+### Vertex encryption (experimental)
+
+Off by default. The vertices of meshes drawn only with encrypted materials are moved a little along their normals, and their normals and tangents are turned slightly. Once the password is correct, the shader puts them back. A ripped mesh keeps only the distorted shape and shading.
+
+- **Strength** sets how far they shift. At 1, vertices move up to about 1.2% of the eye height and normals turn up to about 29 degrees. At the default of 0.3 the avatar is still roughly recognizable while locked.
+- While locked, and for viewers whose Safety settings block shaders, the avatar shows the distorted shape.
+- BlendShapes and bone animation keep working.
+- While it is on, **Bind decryption to mesh UV7** is always on too.
+- Left as they are: parts also drawn with unencrypted materials (including materials swapped in by animations), meshes with Cloth, meshes that have no normals or already use UV6, and parts drawn with tessellation shaders (lilToon, Poiyomi Tessellated) or lilToon FakeShadow.
 
 ## How it works
 
