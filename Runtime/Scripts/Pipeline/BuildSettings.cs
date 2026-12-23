@@ -25,6 +25,7 @@ namespace Shell.Protector
         public bool DeleteFolders { get; set; }
         public bool UseSmallMipTexture { get; set; }
         public bool PreserveMMD { get; set; }
+        public bool SplitBlendShapes { get; set; }
         public bool TurnOnAllSafetyFallback { get; set; }
         // Poiyomi only: reset the encrypted materials' values that the locked shader doesn't read.
         public bool ObfuscateMaterials { get; set; }

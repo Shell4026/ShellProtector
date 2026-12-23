@@ -30,7 +30,7 @@ If someone rips the avatar from the cache, its textures come out as noise, so th
 - Main texture encryption. The texture shows as noise until the password is correct.
 - Optional emission map encryption. Selected maps emit no light until the password is correct.
 - Fallback textures. Viewers whose Safety settings block shaders, or who see the avatar before it is decrypted, get a low-resolution texture instead of noise.
-- BlendShape obfuscation. BlendShape names on the selected meshes are made unreadable.
+- BlendShape obfuscation renames and shuffles shapes on selected meshes and can also split their deformation data.
 - Hierarchy obfuscation (optional). Every object of the avatar gets an unreadable name when it is uploaded.
 - Parameter obfuscation (optional). The parameters the avatar changes itself get unreadable names when it is uploaded. Parameters that only come in through OSC, such as face tracking, keep their names.
 - Asset name obfuscation (optional). Materials, animations, animator layers and states, menus and more get unreadable names when the avatar is uploaded.
@@ -131,6 +131,12 @@ The **Material advanced settings** window lets you change these per material:
 Viewers whose Safety settings disable shaders see a small fallback texture instead of noise. So does everyone before the password is entered. **Unlit safety fallback** in the advanced options sets every shader's Safety Fallback to Unlit.
 
 ![fallback](https://github.com/user-attachments/assets/d3ca69b0-ff08-4793-a4e4-73269bc8efd3)
+
+### Split BlendShapes
+
+Enable **Obfuscation → BlendShape obfuscation → Split BlendShapes** to divide each eligible shape on the selected meshes into two or three parts. Each build assigns a different random weight scale to each part and compensates in the mesh so the parts reproduce the original expression together. For single-frame shapes split three ways, each affected vertex belongs to two parts, letting the curves vary in slope as well. This option adds curves and can increase mesh size. It is off by default.
+
+On upload, splitting runs after other tools finish optimizing the avatar. Manual encryption applies it to the avatar copy. Shapes driven directly by VRChat for lip sync, eyelids or face tracking, shapes referenced by unmerged MA Blendshape Sync components and shapes with too few moving vertices stay in one piece. **Preserve MMD BlendShapes** also keeps the names and deltas of the supported MMD shapes.
 
 ### Material obfuscation
 

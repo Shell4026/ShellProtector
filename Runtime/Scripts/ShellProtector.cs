@@ -118,6 +118,7 @@ namespace Shell.Protector
         [FormerlySerializedAs("bPreserveMMD")]
         [FormerlySerializedAs("_preserveMmd")]
         [SerializeField] bool preserveMmd = true;
+        [SerializeField] bool splitBlendShapes;
 
         [FormerlySerializedAs("_turnOnAllSafetyFallback")]
         [SerializeField] bool turnOnAllSafetyFallback = true;
@@ -312,6 +313,7 @@ namespace Shell.Protector
                 DeleteFolders = deleteFolders,
                 UseSmallMipTexture = useSmallMipTexture,
                 PreserveMMD = preserveMmd,
+                SplitBlendShapes = splitBlendShapes,
                 TurnOnAllSafetyFallback = turnOnAllSafetyFallback,
                 ObfuscateMaterials = obfuscateMaterials,
                 BindMeshSecret = bindMeshSecret,

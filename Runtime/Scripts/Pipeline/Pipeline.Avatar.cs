@@ -250,7 +250,8 @@ namespace Shell.Protector
         {
             var av3 = Avatar.GetComponent<VRCAvatarDescriptor>();
             VRCAvatarDescriptor.CustomAnimLayer[] layers = av3.baseAnimationLayers ?? new VRCAvatarDescriptor.CustomAnimLayer[0];
-            AnimatorController[] layerCopies = AnimatorManager.DuplicateAnimators(layers.Select(l => l.animatorController).ToArray(), paths, writer);
+            var special = av3.specialAnimationLayers ?? System.Array.Empty<VRCAvatarDescriptor.CustomAnimLayer>();
+            AnimatorController[] layerCopies = AnimatorManager.DuplicateAnimators(layers.Concat(special).Select(l => l.animatorController).ToArray(), paths, writer);
             if (layerCopies == null)
                 return false;
 
@@ -269,8 +270,12 @@ namespace Shell.Protector
 #endif
             for (int i = 0; i < layerCopies.Length; ++i)
             {
-                if (layerCopies[i] != null)
+                if (layerCopies[i] == null)
+                    continue;
+                if (i < layers.Length)
                     layers[i].animatorController = layerCopies[i];
+                else
+                    special[i - layers.Length].animatorController = layerCopies[i];
             }
             return true;
         }
@@ -436,7 +441,12 @@ namespace Shell.Protector
             obfuscator.PreserveMmd = settings.PreserveMMD;
             obfuscator.Copies = Result.clipCopies;
 
-            var childRenderers = Avatar.GetComponentsInChildren<SkinnedMeshRenderer>();
+            // The original and its clone have the same component order, even when several renderers share one mesh.
+            var originals = clone ? request.Avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true) : null;
+            var childRenderers = clone ? Avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true) : null;
+            var controllers = (av3.baseAnimationLayers ?? System.Array.Empty<VRCAvatarDescriptor.CustomAnimLayer>())
+                .Concat(av3.specialAnimationLayers ?? System.Array.Empty<VRCAvatarDescriptor.CustomAnimLayer>())
+                .Select(layer => layer.animatorController).OfType<AnimatorController>().Distinct().ToArray();
             var obfuscatedRenderers = new HashSet<SkinnedMeshRenderer>();
 
 #if MODULAR_AVATAR
@@ -458,8 +468,17 @@ namespace Shell.Protector
             {
                 if (renderer == null)
                     continue;
-                SkinnedMeshRenderer selectRenderer = childRenderers.FirstOrDefault(r => r.sharedMesh == renderer.sharedMesh);
-                if (selectRenderer == null)
+                SkinnedMeshRenderer selectRenderer = renderer;
+                if (clone)
+                {
+                    int index = System.Array.IndexOf(originals, renderer);
+                    if (index < 0 || index >= childRenderers.Length)
+                        continue;
+                    selectRenderer = childRenderers[index];
+                }
+                else if (!renderer.transform.IsChildOf(Avatar.transform))
+                    continue;
+                if (!obfuscatedRenderers.Add(selectRenderer))
                     continue;
 
                 Mesh mesh = selectRenderer.sharedMesh;
@@ -469,23 +488,28 @@ namespace Shell.Protector
                     continue;
                 }
                 bool faceTracking = Obfuscator.IsFaceTrackingMesh(av3, selectRenderer);
-                Mesh newMesh = obfuscator.ObfuscateBlendShapeMesh(mesh, paths, writer, faceTracking);
+                var keepWhole = settings.SplitBlendShapes ? Obfuscator.DirectlyDrivenShapes(av3, selectRenderer) : null;
+#if MODULAR_AVATAR
+                if (keepWhole != null)
+                {
+                    foreach (var sync in maBlendshapeSyncs)
+                    {
+                        foreach (var binding in sync.Bindings)
+                        {
+                            if (binding.ReferenceMesh?.Get(sync) == selectRenderer.gameObject)
+                                keepWhole.Add(binding.Blendshape);
+                            if (sync.gameObject == selectRenderer.gameObject)
+                                keepWhole.Add(binding.LocalBlendshape);
+                        }
+                    }
+                }
+#endif
+                var weights = new float[mesh.blendShapeCount];
+                for (int i = 0; i < weights.Length; ++i)
+                    weights[i] = selectRenderer.GetBlendShapeWeight(i);
+                Mesh newMesh = obfuscator.ObfuscateBlendShapeMesh(mesh, paths, writer, faceTracking, keepWhole);
                 selectRenderer.sharedMesh = newMesh;
-                obfuscatedRenderers.Add(selectRenderer);
-
-                ////////Change renderer component shape keys////////
-                List<float> weights = new List<float>();
-                for (int i = 0; i < newMesh.blendShapeCount; ++i)
-                {
-                    weights.Add(selectRenderer.GetBlendShapeWeight(i));
-                    selectRenderer.SetBlendShapeWeight(i, 0.0f);
-                }
-                var obList = obfuscator.GetObfuscatedBlendShapeIndex();
-                for (int i = 0; i < newMesh.blendShapeCount; ++i)
-                {
-                    selectRenderer.SetBlendShapeWeight(i, weights[obList[i]]);
-                }
-                /////////////////////////////////
+                obfuscator.ApplyWeights(selectRenderer, weights);
 #if MODULAR_AVATAR
                 //Change MA Blendshape Sync component
                 foreach (var maBlendshapeSync in maBlendshapeSyncs)
@@ -523,22 +547,22 @@ namespace Shell.Protector
                     var maMergeAnims = Avatar.GetComponentsInChildren<ModularAvatarMergeAnimator>(true);
                     foreach (var maMergeAnim in maMergeAnims)
                     {
-                        obfuscator.ObfuscateBlendshapeInAnim(maMergeAnim.animator as AnimatorController, selectRenderer.gameObject, paths, writer);
+                        Transform root = Avatar.transform;
+                        if (maMergeAnim.pathMode == MergeAnimatorPathMode.Relative)
+                            root = maMergeAnim.relativePathRoot?.Get(maMergeAnim)?.transform ?? maMergeAnim.transform;
+                        if (selectRenderer.transform.IsChildOf(root))
+                            obfuscator.ObfuscateBlendshapeInAnim(maMergeAnim.animator as AnimatorController, selectRenderer.gameObject, paths, writer, root);
                     }
                 }
 #endif
-                for (int i = 0; i <= 4; ++i)
-                {
-                    AnimatorController playableLayer = GetFx(Avatar, i);
-                    if (playableLayer == null)
-                        continue;
-                    obfuscator.ObfuscateBlendshapeInAnim(playableLayer, selectRenderer.gameObject, paths, writer);
-                }
+                foreach (var controller in controllers)
+                    obfuscator.ObfuscateBlendshapeInAnim(controller, selectRenderer.gameObject, paths, writer);
                 obfuscator.ChangeObfuscatedBlendShapeInDescriptor(av3, selectRenderer);
                 obfuscator.Clean();
                 Result.clipCopies.SaveDirty();
             }
             obfuscator.ChangeFaceTrackingNamesInDescriptor(av3, obfuscatedRenderers);
+            Object.DestroyImmediate(obfuscator);
             Result.clipCopies.SaveAll(paths, writer);
         }
 

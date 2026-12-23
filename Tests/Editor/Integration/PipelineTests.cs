@@ -85,8 +85,11 @@ namespace Shell.Protector.Tests.Integration
             Assert.That(sourceClip, Is.SameAs(originalClip));
             Assert.That(encryptedClip, Is.Not.SameAs(originalClip));
             Assert.That(AnimationUtility.GetCurveBindings(sourceClip).Single().propertyName, Is.EqualTo("blendShape.Smile"));
-            Assert.That(AnimationUtility.GetCurveBindings(encryptedClip).Single().propertyName, Does.StartWith("blendShape."));
-            Assert.That(AnimationUtility.GetCurveBindings(encryptedClip).Single().propertyName, Is.Not.EqualTo("blendShape.Smile"));
+            Mesh mesh = encryptedAvatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>().sharedMesh;
+            Assert.That(mesh.blendShapeCount, Is.EqualTo(1));
+            Assert.That(mesh.GetBlendShapeName(0), Is.Not.EqualTo("Smile"));
+            Assert.That(AnimationUtility.GetCurveBindings(encryptedClip).Select(b => b.propertyName),
+                Is.EqualTo(new[] { "blendShape." + mesh.GetBlendShapeName(0) }));
         }
 
         // Blend trees saved in their own asset (locomotion trees, CGE's generated trees) aren't part of the controller file,
@@ -440,11 +443,294 @@ namespace Shell.Protector.Tests.Integration
             Assert.That(AnimatorManager.IsMaterialInClip(otherClip, other), Is.True);
         }
 
-        // The face is a separate mesh whose shapes share names with the body's. Obfuscating the body must leave the
-        // face's eyelid indices and viseme names alone, and obfuscating the face must remap them to the same shapes.
         [TestCase(false)]
         [TestCase(true)]
-        public void ObfuscateBlendShape_RemapsDescriptorShapesOnlyForTheirOwnMesh(bool obfuscateFace)
+        public void SplitBlendShapes_ReconstructsEveryFrameAndAnimatedWeight(bool deferred)
+        {
+            string name = deferred ? "SplitDeferred" : "SplitManual";
+            Fixture fixture = CreateFixture(name);
+            SetSerializedField(fixture.Protector, "splitBlendShapes", true);
+            var body = fixture.Avatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
+            var descriptor = fixture.Avatar.GetComponent<VRCAvatarDescriptor>();
+            var pass = deferred ? fixture.Protector.EncryptWithoutObfuscation() : null;
+
+            // On upload both the replacement mesh and the controller arrive after Transforming.
+            Mesh source = TestAssetScope.CreateBlendShapeQuadMesh();
+            source.ClearBlendShapes();
+            source.RecalculateTangents();
+            var positions = new[] { Vector3.up, Vector3.down, Vector3.left, Vector3.right };
+            var normals = new[] { Vector3.left, Vector3.up, Vector3.right, Vector3.down };
+            var tangents = new[] { Vector3.down, Vector3.left, Vector3.up, Vector3.right };
+            source.AddBlendShapeFrame("Smile", 40, positions, normals, tangents);
+            source.AddBlendShapeFrame("Smile", 100, tangents, positions, normals);
+            source.AddBlendShapeFrame("笑い", 100, normals, null, null);
+            source.AddBlendShapeFrame("Tiny", 100, new[] { Vector3.zero, Vector3.up, Vector3.zero, Vector3.zero }, null, null);
+            TestAssetScope.CreateAsset(source, name + "/patched.asset");
+            body.sharedMesh = source;
+            body.SetBlendShapeWeight(0, 37);
+            body.SetBlendShapeWeight(1, 11);
+            body.SetBlendShapeWeight(2, 19);
+
+            var original = CreateBlendShapeClip(name);
+            var binding = AnimationUtility.GetCurveBindings(original).Single();
+            var curve = AnimationCurve.EaseInOut(0, 0, 1, 100);
+            AnimationUtility.SetEditorCurve(original, binding, curve);
+            var other = EditorCurveBinding.FloatCurve("Other", typeof(SkinnedMeshRenderer), "blendShape.Smile");
+            AnimationUtility.SetEditorCurve(original, other, AnimationCurve.Constant(0, 1, 23));
+            var controller = CreateBlendShapeController(name, original);
+            descriptor.specialAnimationLayers = new[]
+            {
+                new VRCAvatarDescriptor.CustomAnimLayer { type = VRCAvatarDescriptor.AnimLayerType.Sitting, animatorController = controller }
+            };
+            GameObject output = fixture.Avatar;
+            if (deferred)
+                pass.Run(output);
+            else
+            {
+                output = fixture.Protector.Encrypt(false);
+                sceneObjects.Add(output);
+                Assert.That(body.sharedMesh, Is.SameAs(source));
+                Assert.That(GetFirstClip(controller), Is.SameAs(original));
+            }
+
+            var renderer = output.transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
+            Mesh mesh = renderer.sharedMesh;
+            var updated = output.GetComponent<VRCAvatarDescriptor>().specialAnimationLayers[0].animatorController;
+            AnimationClip copy = GetFirstClip((AnimatorController)updated);
+            Assert.That(copy, Is.Not.SameAs(original));
+            Assert.That(AnimationUtility.GetCurveBindings(original), Has.Length.EqualTo(2));
+            Assert.That(AnimationUtility.GetEditorCurve(original, binding), Is.Not.Null);
+            Assert.That(AnimationUtility.GetEditorCurve(copy, other).Evaluate(0.5f), Is.EqualTo(23));
+            var bindings = AnimationUtility.GetCurveBindings(copy).Where(b => b.path == "Body").ToArray();
+            Assert.That(bindings.Length, Is.InRange(2, 3));
+            Assert.That(mesh.blendShapeCount, Is.EqualTo(bindings.Length + 2));
+            Assert.That(mesh.GetBlendShapeIndex("Smile"), Is.EqualTo(-1));
+            Assert.That(renderer.GetBlendShapeWeight(mesh.GetBlendShapeIndex("笑い")), Is.EqualTo(11));
+            var parts = bindings.Select(b => mesh.GetBlendShapeIndex(b.propertyName.Substring("blendShape.".Length))).ToArray();
+            Assert.That(parts, Is.Unique);
+            Assert.That(parts, Has.None.EqualTo(-1));
+            int tiny = Enumerable.Range(0, mesh.blendShapeCount).Single(i => !parts.Contains(i) && mesh.GetBlendShapeName(i) != "笑い");
+            Assert.That(renderer.GetBlendShapeWeight(tiny), Is.EqualTo(19));
+
+            var scales = parts.ToDictionary(i => i, i => renderer.GetBlendShapeWeight(i) / 37f);
+            Assert.That(scales.Values, Is.Unique);
+            Assert.That(scales.Values, Has.All.InRange(0.4f, 0.82f));
+            for (int frame = 0; frame < 2; ++frame)
+            {
+                var sums = new[] { new Vector3[4], new Vector3[4], new Vector3[4] };
+                foreach (int part in parts)
+                {
+                    Assert.That(mesh.GetBlendShapeFrameCount(part), Is.EqualTo(2));
+                    Assert.That(mesh.GetBlendShapeFrameWeight(part, frame), Is.EqualTo(source.GetBlendShapeFrameWeight(0, frame) * scales[part]).Within(0.0001f));
+                    var data = new[] { new Vector3[4], new Vector3[4], new Vector3[4] };
+                    mesh.GetBlendShapeFrameVertices(part, frame, data[0], data[1], data[2]);
+                    Assert.That(data[0].Count(v => v != Vector3.zero), Is.InRange(1, 3));
+                    for (int channel = 0; channel < 3; ++channel)
+                        for (int v = 0; v < 4; ++v)
+                            sums[channel][v] += data[channel][v];
+                }
+                Assert.That(sums[0], Is.EqualTo(frame == 0 ? positions : tangents));
+                Assert.That(sums[1], Is.EqualTo(frame == 0 ? normals : positions));
+                Assert.That(sums[2], Is.EqualTo(frame == 0 ? tangents : normals));
+            }
+
+            var reference = new GameObject("Reference").AddComponent<SkinnedMeshRenderer>();
+            sceneObjects.Add(reference.gameObject);
+            reference.sharedMesh = source;
+            reference.SetBlendShapeWeight(1, 11);
+            reference.SetBlendShapeWeight(2, 19);
+            var expected = new Mesh();
+            var actual = new Mesh();
+            sceneObjects.Add(expected);
+            sceneObjects.Add(actual);
+            foreach (float time in new[] { 0f, 0.25f, 0.5f, 0.75f, 1f })
+            {
+                copy.SampleAnimation(output, time);
+                foreach (int part in parts)
+                    Assert.That(renderer.GetBlendShapeWeight(part), Is.EqualTo(curve.Evaluate(time) * scales[part]).Within(0.001f));
+                reference.SetBlendShapeWeight(0, curve.Evaluate(time));
+                reference.BakeMesh(expected);
+                renderer.BakeMesh(actual);
+                for (int i = 0; i < 4; ++i)
+                    Assert.That(Vector3.Distance(actual.vertices[i], expected.vertices[i]), Is.LessThan(1e-5f));
+            }
+        }
+
+        [Test]
+        public void SplitBlendShapes_WeightedCurvesDifferAfterNormalizationAndCancelOnEveryChannel()
+        {
+            const string name = "SplitWeighted";
+            var fixture = CreateFixture(name);
+            var body = fixture.Avatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
+            Mesh source = body.sharedMesh;
+            source.ClearBlendShapes();
+            source.RecalculateTangents();
+            var delta = new[] { Vector3.up, Vector3.right, Vector3.forward, Vector3.left };
+            source.AddBlendShapeFrame("Smile", 100f, delta, delta, delta);
+            EditorUtility.SetDirty(source);
+            body.SetBlendShapeWeight(0, 61f);
+
+            var clip = CreateBlendShapeClip(name);
+            var binding = AnimationUtility.GetCurveBindings(clip).Single();
+            var original = new AnimationCurve(
+                new Keyframe(0, 0, 0, 32, 0, 0.2f) { weightedMode = WeightedMode.Out },
+                new Keyframe(1, 100, 17, float.PositiveInfinity, 0.6f, 0) { weightedMode = WeightedMode.In },
+                new Keyframe(2, 40, float.PositiveInfinity, 0));
+            AnimationUtility.SetEditorCurve(clip, binding, original);
+            var state = Pipeline.GetFx(fixture.Avatar).layers[0].stateMachine.AddState("Expressions");
+            state.motion = clip;
+            AssetDatabase.SaveAssets();
+            BuildSettings settings = fixture.Protector.CreateSettings();
+            settings.SplitBlendShapes = true;
+            new Pipeline(new BuildRequest(fixture.Avatar, false), settings).ObfuscateBlendShapes(false);
+
+            Mesh mesh = body.sharedMesh;
+            var copy = (AnimationClip)state.motion;
+            Assert.That(mesh.blendShapeCount, Is.EqualTo(3));
+            Assert.That(AnimationUtility.GetCurveBindings(copy), Has.Length.EqualTo(3));
+            var curves = new AnimationCurve[3];
+            var data = new Vector3[3][][];
+            for (int i = 0; i < 3; ++i)
+            {
+                binding.propertyName = "blendShape." + mesh.GetBlendShapeName(i);
+                curves[i] = AnimationUtility.GetEditorCurve(copy, binding);
+                Assert.That(curves[i].keys[1].inWeight, Is.EqualTo(0.6f));
+                Assert.That(curves[i].keys[1].weightedMode, Is.EqualTo(WeightedMode.In));
+                data[i] = new[] { new Vector3[4], new Vector3[4], new Vector3[4] };
+                mesh.GetBlendShapeFrameVertices(i, 0, data[i][0], data[i][1], data[i][2]);
+                Assert.That(data[i][0].Count(v => v != Vector3.zero), Is.InRange(1, 3));
+            }
+            Assert.That(curves.Select(c => c.Evaluate(1)), Is.Unique);
+            Assert.That(curves.Select(c => c.Evaluate(0.5f) / c.Evaluate(1)), Is.Unique);
+            Assert.That(curves.Select(c => c.Evaluate(2) / c.Evaluate(1)), Is.Unique);
+            Assert.That(Enumerable.Range(0, 3).Select(body.GetBlendShapeWeight), Is.Unique);
+            foreach (float time in new[] { -1f, 0f, 0.2f, 0.5f, 0.85f, 1f, 1.5f, 2f })
+            {
+                if (time >= 0f)
+                    copy.SampleAnimation(fixture.Avatar, time);
+                float target = time < 0f ? 61f : original.Evaluate(time);
+                for (int channel = 0; channel < 3; ++channel)
+                {
+                    for (int v = 0; v < 4; ++v)
+                    {
+                        Vector3 sum = Vector3.zero;
+                        for (int i = 0; i < 3; ++i)
+                            sum += data[i][channel][v] * (body.GetBlendShapeWeight(i) / 100f);
+                        Assert.That(Vector3.Distance(sum, delta[v] * (target / 100f)), Is.LessThan(1e-5f), $"time {time}, channel {channel}, vertex {v}");
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void SplitBlendShapes_TwoMovingVerticesKeepTheirOwnDeltasAcrossClips()
+        {
+            const string name = "SplitPair";
+            var fixture = CreateFixture(name);
+            var body = fixture.Avatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
+            Mesh source = body.sharedMesh;
+            var delta = new[] { Vector3.zero, Vector3.up, Vector3.zero, Vector3.left };
+            source.ClearBlendShapes();
+            source.AddBlendShapeFrame("Smile", 100f, delta, null, null);
+            EditorUtility.SetDirty(source);
+            body.SetBlendShapeWeight(0, 40f);
+
+            var machine = Pipeline.GetFx(fixture.Avatar).layers[0].stateMachine;
+            var full = machine.AddState("Full");
+            full.motion = CreateBlendShapeClip(name);
+            var half = machine.AddState("Half");
+            var halfClip = CreateBlendShapeClip(name, "half");
+            var binding = AnimationUtility.GetCurveBindings(halfClip).Single();
+            AnimationUtility.SetEditorCurve(halfClip, binding, AnimationCurve.Constant(0, 1, 50));
+            half.motion = halfClip;
+            AssetDatabase.SaveAssets();
+
+            BuildSettings settings = fixture.Protector.CreateSettings();
+            settings.SplitBlendShapes = true;
+            new Pipeline(new BuildRequest(fixture.Avatar, false), settings).ObfuscateBlendShapes(false);
+
+            Assert.That(body.sharedMesh.blendShapeCount, Is.EqualTo(2));
+            var scales = Enumerable.Range(0, 2).Select(i => body.GetBlendShapeWeight(i) / 40f).ToArray();
+            Assert.That(scales, Is.Unique);
+            for (int i = 0; i < 2; ++i)
+            {
+                var part = new Vector3[4];
+                body.sharedMesh.GetBlendShapeFrameVertices(i, 0, part, null, null);
+                Assert.That(part.Count(v => v != Vector3.zero), Is.EqualTo(1));
+            }
+            var baked = new Mesh();
+            sceneObjects.Add(baked);
+            foreach (var (state, weight) in new[] { (full, 100f), (half, 50f) })
+            {
+                ((AnimationClip)state.motion).SampleAnimation(fixture.Avatar, 0.5f);
+                for (int i = 0; i < 2; ++i)
+                    Assert.That(body.GetBlendShapeWeight(i), Is.EqualTo(weight * scales[i]).Within(0.001f));
+                body.BakeMesh(baked);
+                for (int v = 0; v < 4; ++v)
+                    Assert.That(Vector3.Distance(baked.vertices[v], source.vertices[v] + delta[v] * (weight / 100f)), Is.LessThan(1e-5f));
+            }
+        }
+
+        [Test]
+        public void SplitBlendShapes_CombinesIndependentExpressionsInASyncedLayer()
+        {
+            const string name = "SplitSynced";
+            Fixture fixture = CreateFixture(name);
+            var body = fixture.Avatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
+            Mesh source = CreateShapesMesh(name + "/expressions.asset", 2);
+            body.sharedMesh = source;
+            var reference = new GameObject("Reference").AddComponent<SkinnedMeshRenderer>();
+            reference.transform.SetParent(fixture.Avatar.transform, false);
+            reference.sharedMesh = source;
+            reference.transform.SetAsFirstSibling();
+
+            var clip = new AnimationClip { name = "Expressions" };
+            var first = AnimationCurve.Linear(0, 100, 1, 0);
+            var second = AnimationCurve.EaseInOut(0, 0, 1, 100);
+            AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("Body", typeof(SkinnedMeshRenderer), "blendShape.Shape0"), first);
+            AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("Body", typeof(SkinnedMeshRenderer), "blendShape.Shape1"), second);
+            TestAssetScope.CreateAsset(clip, name + "/expressions.anim");
+            AnimatorController fx = Pipeline.GetFx(fixture.Avatar);
+            fx.AddLayer("Synced");
+            var layers = fx.layers;
+            var state = layers[0].stateMachine.states[0].state;
+            layers[1].syncedLayerIndex = 0;
+            layers[1].SetOverrideMotion(state, clip);
+            fx.layers = layers;
+            AssetDatabase.SaveAssets();
+
+            BuildSettings settings = fixture.Protector.CreateSettings();
+            settings.SplitBlendShapes = true;
+            new Pipeline(new BuildRequest(fixture.Avatar, false), settings).ObfuscateBlendShapes(false);
+
+            Assert.That(reference.sharedMesh, Is.SameAs(source));
+            var copy = (AnimationClip)fx.layers[1].GetOverrideMotion(state);
+            Assert.That(copy, Is.Not.SameAs(clip));
+            Assert.That(body.sharedMesh.blendShapeCount, Is.InRange(4, 6));
+            Assert.That(AnimationUtility.GetCurveBindings(copy).Length, Is.EqualTo(body.sharedMesh.blendShapeCount));
+            var expected = new Mesh();
+            var actual = new Mesh();
+            sceneObjects.Add(expected);
+            sceneObjects.Add(actual);
+            foreach (float t in new[] { 0f, 0.2f, 0.6f, 1f })
+            {
+                reference.SetBlendShapeWeight(0, first.Evaluate(t));
+                reference.SetBlendShapeWeight(1, second.Evaluate(t));
+                copy.SampleAnimation(fixture.Avatar, t);
+                reference.BakeMesh(expected);
+                body.BakeMesh(actual);
+                Assert.That(actual.vertexCount, Is.EqualTo(4));
+                for (int i = 0; i < 4; ++i)
+                    Assert.That(Vector3.Distance(actual.vertices[i], expected.vertices[i]), Is.LessThan(1e-5f));
+            }
+        }
+
+        // The face is a separate mesh whose shapes share names with the body's. Obfuscating the body must leave the
+        // face's eyelid indices and viseme names alone, and obfuscating the face must remap them to the same shapes.
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void ObfuscateBlendShape_RemapsDescriptorShapesOnlyForTheirOwnMesh(bool obfuscateFace, bool split)
         {
             const int shapeCount = 16;
             string name = obfuscateFace ? "FaceObfuscated" : "FaceKept";
@@ -458,6 +744,7 @@ namespace Shell.Protector.Tests.Integration
             face.sharedMesh = CreateShapesMesh(name + "/face.asset", shapeCount);
             Mesh originalFaceMesh = face.sharedMesh;
 
+            SetSerializedField(fixture.Protector, "splitBlendShapes", split);
             int[] eyelids = { 2, 5, -1 };
             VRCAvatarDescriptor descriptor = fixture.Avatar.GetComponent<VRCAvatarDescriptor>();
             descriptor.VisemeSkinnedMesh = face;
@@ -482,11 +769,13 @@ namespace Shell.Protector.Tests.Integration
             else
                 Assert.That(face.sharedMesh, Is.SameAs(originalFaceMesh));
 
+            if (split)
+                Assert.That(face.sharedMesh.blendShapeCount, Is.GreaterThan(shapeCount));
             int[] remapped = descriptor.customEyeLookSettings.eyelidsBlendshapes;
             Assert.That(remapped[2], Is.EqualTo(-1));
             for (int i = 0; i < 2; ++i)
             {
-                Assert.That(remapped[i], Is.InRange(0, shapeCount - 1));
+                Assert.That(remapped[i], Is.InRange(0, face.sharedMesh.blendShapeCount - 1));
                 Assert.That(GetShapeId(face.sharedMesh, remapped[i]), Is.EqualTo(eyelids[i]), "eyelid " + i);
             }
 
@@ -499,9 +788,10 @@ namespace Shell.Protector.Tests.Integration
         // SDK 3.10.6 face tracking names a shape once for all face tracking meshes. Obfuscating them must give a shape the
         // same new name on each of them and rename it in the descriptor, while the body (not a face tracking mesh) gets its own names.
         // With obfuscateExtra false, only one of the two face tracking meshes is obfuscated, which must be reported.
-        [TestCase(true)]
-        [TestCase(false)]
-        public void ObfuscateBlendShape_RenamesFaceTrackingShapesOnAllFaceTrackingMeshes(bool obfuscateExtra)
+        [TestCase(true, false)]
+        [TestCase(false, false)]
+        [TestCase(true, true)]
+        public void ObfuscateBlendShape_RenamesFaceTrackingShapesOnAllFaceTrackingMeshes(bool obfuscateExtra, bool split)
         {
             const int shapeCount = 16;
             string name = obfuscateExtra ? "FaceTrackingAll" : "FaceTrackingPartial";
@@ -513,6 +803,7 @@ namespace Shell.Protector.Tests.Integration
             Mesh originalExtraMesh = extra.sharedMesh;
 
             VRCAvatarDescriptor descriptor = fixture.Avatar.GetComponent<VRCAvatarDescriptor>();
+            SetSerializedField(fixture.Protector, "splitBlendShapes", split);
             descriptor.enableFaceTracking = true;
             descriptor.faceTrackingMeshes = new List<SkinnedMeshRenderer> { face, extra };
             var set = new VRCAvatarDescriptor.FaceTrackingBlendshapesSet
@@ -982,14 +1273,18 @@ namespace Shell.Protector.Tests.Integration
                 "UV7 secret must still be bound when an optimizer cloned the encrypted material.");
         }
 
-        [Test]
-        public void ManualEncrypt_WithVertexEncryption_EncryptsTheMeshAndTheKeyRestoresIt()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ManualEncrypt_WithVertexEncryption_EncryptsTheMeshAndTheKeyRestoresIt(bool split)
         {
             Fixture fixture = CreateFixture("VertexManual");
+            SetSerializedField(fixture.Protector, "splitBlendShapes", split);
             SetSerializedField(fixture.Protector, "encryptVertices", true);
             // Vertex encryption turns the mesh secret on by itself.
             SetSerializedField(fixture.Protector, "bindMeshSecret", false);
-            Mesh source = fixture.Avatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>().sharedMesh;
+            var sourceRenderer = fixture.Avatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
+            sourceRenderer.SetBlendShapeWeight(0, 100f);
+            Mesh source = sourceRenderer.sharedMesh;
             Vector3[] original = source.vertices;
             Vector3[] originalDeltas = new Vector3[source.vertexCount];
             source.GetBlendShapeFrameVertices(0, 0, originalDeltas, null, null);
@@ -1011,7 +1306,19 @@ namespace Shell.Protector.Tests.Integration
             Vector3[] normals = mesh.normals;
             Vector3[] deltas = new Vector3[mesh.vertexCount];
             Vector3[] deltaNormals = new Vector3[mesh.vertexCount];
-            mesh.GetBlendShapeFrameVertices(0, 0, deltas, deltaNormals, null);
+            Assert.That(mesh.blendShapeCount, Is.InRange(split ? 2 : 1, split ? 3 : 1));
+            var part = new Vector3[mesh.vertexCount];
+            var partNormals = new Vector3[mesh.vertexCount];
+            for (int shape = 0; shape < mesh.blendShapeCount; ++shape)
+            {
+                mesh.GetBlendShapeFrameVertices(shape, 0, part, partNormals, null);
+                for (int i = 0; i < mesh.vertexCount; ++i)
+                {
+                    float scale = body.GetBlendShapeWeight(shape) / 100f;
+                    deltas[i] += part[i] * scale;
+                    deltaNormals[i] += partNormals[i] * scale;
+                }
+            }
             Assert.That(Enumerable.Range(0, original.Length).Any(i => (vertices[i] - original[i]).magnitude > 1e-5f), Is.True, "Some vertex should move.");
 
             uint meshSecret = MeshSecretBinder.ReadFromMesh(mesh);
@@ -1271,6 +1578,7 @@ namespace Shell.Protector.Tests.Integration
             Assert.That(shapeIndex, Is.InRange(0, mesh.blendShapeCount - 1));
             Vector3[] deltaVertices = new Vector3[mesh.vertexCount];
             mesh.GetBlendShapeFrameVertices(shapeIndex, 0, deltaVertices, null, null);
+            Assert.That(deltaVertices, Has.All.EqualTo(deltaVertices[0]));
             return Mathf.RoundToInt(deltaVertices[0].y) - 1;
         }
 

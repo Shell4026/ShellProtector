@@ -317,6 +317,7 @@ namespace Shell.Protector
             report.AppendLine("Mesh secret: " + settings.BindMeshSecret);
             report.AppendLine("Vertex encryption: " + (settings.EncryptVertices ? "on (strength " + settings.VertexStrength.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + ")" : "off"));
             report.AppendLine("Preserve MMD blendshapes: " + settings.PreserveMMD);
+            report.AppendLine("Split blendshapes: " + settings.SplitBlendShapes);
             report.AppendLine("Hierarchy obfuscation: " + settings.ObfuscateHierarchy);
             report.AppendLine("Asset name obfuscation: " + settings.ObfuscateAssets);
             report.AppendLine("Parameter obfuscation: " + settings.ObfuscateParameters + (settings.ParameterExclusions.Count > 0 ? " (keeps " + string.Join(", ", settings.ParameterExclusions) + ")" : ""));

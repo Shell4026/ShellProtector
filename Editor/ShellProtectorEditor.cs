@@ -44,6 +44,7 @@ namespace Shell.Protector
         SerializedProperty deleteFolders;
         SerializedProperty bUseSmallMipTexture;
         SerializedProperty bPreserveMMD;
+        SerializedProperty splitBlendShapes;
         SerializedProperty turnOnAllSafetyFallback;
         SerializedProperty obfuscateMaterials;
         SerializedProperty bindMeshSecret;
@@ -108,6 +109,7 @@ namespace Shell.Protector
             deleteFolders = serializedObject.FindProperty("deleteFolders");
             bUseSmallMipTexture = serializedObject.FindProperty("useSmallMipTexture");
             bPreserveMMD = serializedObject.FindProperty("preserveMmd");
+            splitBlendShapes = serializedObject.FindProperty("splitBlendShapes");
             turnOnAllSafetyFallback = serializedObject.FindProperty("turnOnAllSafetyFallback");
             obfuscateMaterials = serializedObject.FindProperty("obfuscateMaterials");
             bindMeshSecret = serializedObject.FindProperty("bindMeshSecret");
@@ -421,6 +423,7 @@ namespace Shell.Protector
             SubHeader(Lang("BlendShape obfuscation"));
             obfuscationList.DoLayoutList();
             Option(bPreserveMMD, "Preserve MMD BlendShapes");
+            Option(splitBlendShapes, "Split BlendShapes", "Splits a BlendShape into two or three parts with randomized weights. Adds curves and can increase mesh data. Shapes driven directly by VRChat stay in one piece.");
 
             EditorGUILayout.Space(10);
             SubHeader(Lang("Other obfuscation"));

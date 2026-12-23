@@ -76,27 +76,58 @@ namespace Shell.Protector
         {
             string path = AssetDatabase.GetAssetPath(controller);
             var copies = new Dictionary<BlendTree, BlendTree>();
-            foreach (AnimatorControllerLayer layer in controller.layers)
-                CopyExternalBlendTrees(layer.stateMachine, path, copies);
+            RewriteLayerMotions(controller, motion => motion is BlendTree tree ? CopyExternalBlendTree(tree, path, copies) : motion);
         }
 
-        static void CopyExternalBlendTrees(AnimatorStateMachine stateMachine, string path, Dictionary<BlendTree, BlendTree> copies)
+        internal static void RewriteLayerMotions(AnimatorController controller, System.Func<Motion, Motion> rewrite, bool skipKeyLayers = false)
         {
-            if (stateMachine == null)
-                return;
-
-            foreach (ChildAnimatorState child in stateMachine.states)
+            var layers = controller.layers;
+            bool changed = false;
+            foreach (var layer in layers)
             {
-                if (child.state.motion is BlendTree tree)
+                if (skipKeyLayers && IsKeyLayer(layer))
+                    continue;
+
+                if (layer.stateMachine != null)
                 {
-                    BlendTree copy = CopyExternalBlendTree(tree, path, copies);
-                    if (copy != tree)
-                        child.state.motion = copy;
+                    foreach (var state in AllStates(layer.stateMachine))
+                    {
+                        Motion motion = rewrite(state.motion);
+                        if (motion == state.motion)
+                            continue;
+                        state.motion = motion;
+                        EditorUtility.SetDirty(state);
+                    }
+                }
+
+                // A synced layer can replace the clip of any state on the source layer.
+                int index = layer.syncedLayerIndex;
+                if (index < 0 || index >= layers.Length || layers[index].stateMachine == null)
+                    continue;
+                foreach (var state in AllStates(layers[index].stateMachine))
+                {
+                    Motion original = layer.GetOverrideMotion(state);
+                    Motion motion = rewrite(original);
+                    if (motion == original)
+                        continue;
+                    layer.SetOverrideMotion(state, motion);
+                    changed = true;
                 }
             }
+            if (changed)
+            {
+                controller.layers = layers;
+                EditorUtility.SetDirty(controller);
+            }
+        }
 
-            foreach (ChildAnimatorStateMachine child in stateMachine.stateMachines)
-                CopyExternalBlendTrees(child.stateMachine, path, copies);
+        static IEnumerable<AnimatorState> AllStates(AnimatorStateMachine stateMachine)
+        {
+            foreach (var child in stateMachine.states)
+                yield return child.state;
+            foreach (var child in stateMachine.stateMachines)
+                foreach (var state in AllStates(child.stateMachine))
+                    yield return state;
         }
 
         static BlendTree CopyExternalBlendTree(BlendTree tree, string path, Dictionary<BlendTree, BlendTree> copies)
