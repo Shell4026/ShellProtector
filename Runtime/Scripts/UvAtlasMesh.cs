@@ -13,7 +13,6 @@ namespace Shell.Protector
     {
         readonly Mesh source;
         readonly Dictionary<int, (int start, int length)> submeshes = new Dictionary<int, (int, int)>();
-        readonly int budget;
         readonly List<int> duplicates = new List<int>();
         readonly List<Vector2> coordinates = new List<Vector2>();
         readonly int[] remapped;
@@ -21,7 +20,8 @@ namespace Shell.Protector
         internal Vector2[] Uv { get; }
         internal int[] Indices { get; }
         internal Vector2Int[] Moves { get; }
-        internal bool CanSplit => budget > 0;
+        internal int SplitLimit { get; }
+        internal bool CanSplit => SplitLimit > 0;
 
         internal UvAtlasMesh(Vector2[] uv, int[] indices)
         {
@@ -52,7 +52,7 @@ namespace Shell.Protector
             Indices = indices.ToArray();
             Moves = new Vector2Int[Indices.Length / 3];
             remapped = new int[Indices.Length];
-            budget = allowSplit ? used.Count * 15 / 100 : 0;
+            SplitLimit = allowSplit ? used.Count * 15 / 100 : 0;
         }
 
         internal bool Plan(int size)
@@ -71,7 +71,7 @@ namespace Shell.Protector
                     dest = vertex;
                     if (assigned[vertex])
                     {
-                        if (duplicates.Count >= budget) return false;
+                        if (duplicates.Count >= SplitLimit) return false;
                         dest = coordinates.Count;
                         duplicates.Add(vertex);
                         coordinates.Add(default);

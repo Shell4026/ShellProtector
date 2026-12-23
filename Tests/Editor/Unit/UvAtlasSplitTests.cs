@@ -45,32 +45,32 @@ namespace Shell.Protector.Tests.Unit
             mesh.RecalculateBounds();
         }
 
-        [TestCase(512, 4)]
-        [TestCase(256, 2)]
-        public void SplitsMovableIslandInto64PixelSectionsBeforeTryingAnIntactMove(int resolution, int sections)
+        [TestCase(512)]
+        [TestCase(256)]
+        public void NeighbouringTrianglesShareCutsWithinTheVertexBudget(int resolution)
         {
             var mesh = Track(new Mesh());
             MakeStrip(mesh);
-            // The rectangle has enough room to move intact.
             mesh.uv = mesh.uv.Select(v => v * .5f + Vector2.one * .25f).ToArray();
             var plan = new UvAtlasMesh(mesh, new[] { 0 });
             var atlas = new UvAtlas(resolution / 4, resolution);
             Assert.IsTrue(atlas.Add(plan) && atlas.Pack());
             var split = Track(plan.CreateMesh());
-            Assert.AreEqual(mesh.vertexCount + (sections - 1) * 13, split.vertexCount);
-            Assert.AreEqual(mesh.triangles.Length, split.triangles.Length);
-            var indices = split.triangles;
-            var uv = split.uv;
-            int columns = 64 / sections;
-            for (int section = 0; section < sections; section++)
+            Assert.That(split.vertexCount, Is.InRange(mesh.vertexCount + 1, mesh.vertexCount + mesh.vertexCount * 15 / 100));
+            var before = mesh.uv;
+            var after = split.uv;
+            var indices = mesh.triangles;
+            var remapped = split.triangles;
+            Assert.AreEqual(indices.Length, remapped.Length);
+            var pieces = new HashSet<Vector2Int>();
+            for (int i = 0; i < indices.Length; i += 3)
             {
-                var first = uv[indices[section * columns * 6]];
-                for (int x = 0; x < columns; x++)
-                {
-                    int corner = indices[(section * columns + x) * 6 + 2];
-                    Assert.AreEqual(Vector2.right * ((x + 1) / 128f), uv[corner] - first);
-                }
+                Vector2 delta = after[remapped[i]] - before[indices[i]];
+                for (int j = 1; j < 3; j++)
+                    Assert.AreEqual(delta, after[remapped[i + j]] - before[indices[i + j]]);
+                if (delta != Vector2.zero) pieces.Add(Vector2Int.RoundToInt(delta * resolution));
             }
+            Assert.GreaterOrEqual(pieces.Count, 2);
         }
 
         [Test]
@@ -282,17 +282,44 @@ namespace Shell.Protector.Tests.Unit
         }
 
         [Test]
-        public void DisabledSplittingAndTinyVertexBudgetKeepPinnedIslandIntact()
+        public void DisabledSplittingKeepsPinnedIslandIntact()
         {
             var mesh = Track(new Mesh());
-            foreach (bool allow in new[] { false, true })
+            MakeStrip(mesh);
+            var plan = new UvAtlasMesh(mesh, new[] { 0 }, false);
+            var atlas = new UvAtlas(64, 1024);
+            Assert.IsTrue(atlas.Add(plan));
+            Assert.IsFalse(atlas.Pack());
+        }
+
+        [Test]
+        public void TinyBudgetCanMoveInteriorTrianglesWithoutCuttingThePinnedEdges()
+        {
+            var mesh = Track(new Mesh());
+            MakeStrip(mesh, 4);
+            var plan = new UvAtlasMesh(mesh, new[] { 0 });
+            var atlas = new UvAtlas(64, 1024);
+            Assert.IsTrue(atlas.Add(plan) && atlas.Pack());
+            var split = Track(plan.CreateMesh());
+            Assert.That(split.vertexCount, Is.InRange(mesh.vertexCount + 1, mesh.vertexCount + mesh.vertexCount * 15 / 100));
+            var before = mesh.uv;
+            var after = split.uv;
+            var indices = mesh.triangles;
+            var remapped = split.triangles;
+            int moved = 0;
+            for (int i = 0; i < indices.Length; i += 3)
             {
-                MakeStrip(mesh, allow ? 4 : 64);
-                var plan = new UvAtlasMesh(mesh, new[] { 0 }, allow);
-                var atlas = new UvAtlas(64, 1024);
-                Assert.IsTrue(atlas.Add(plan));
-                Assert.IsFalse(atlas.Pack());
+                bool pinned = false;
+                for (int j = 0; j < 3; j++)
+                {
+                    float x = before[indices[i + j]].x;
+                    pinned |= x == 0 || x == 1;
+                }
+                if (pinned)
+                    for (int j = 0; j < 3; j++) Assert.AreEqual(before[indices[i + j]], after[remapped[i + j]]);
+                else if (before[indices[i]] != after[remapped[i]]) moved++;
             }
+            Assert.Greater(moved, 0);
         }
     }
 }

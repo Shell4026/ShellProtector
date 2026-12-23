@@ -11,6 +11,7 @@ namespace Shell.Protector
     public sealed class UvAtlas
     {
         const int TargetPixels = 32;
+        const int SharedVertexWeight = 8;
         readonly int size;
         readonly int[] parents;
         readonly int target;
@@ -24,7 +25,8 @@ namespace Shell.Protector
         sealed class Face
         {
             public int[] cells;
-            public Vector2 center;
+            public Vertex[] corners;
+            public float area;
             public bool pinned;
             public UvAtlasMesh mesh;
             public int index;
@@ -35,7 +37,6 @@ namespace Shell.Protector
             this.size = size;
             parents = Enumerable.Repeat(-1, size * size).ToArray();
             claims = new int[parents.Length];
-            // Split by triangle centres, excluding the padding that will be copied on both sides.
             target = mainSize > TargetPixels ? Math.Max(1, TargetPixels * size / mainSize) : size;
             // Keep both sides of a cut, including the source pixels across the seam.
             guard = mainSize > TargetPixels ? Math.Max(0.5f, 8f * size / mainSize) + .001f : .251f;
@@ -103,20 +104,232 @@ namespace Shell.Protector
                 if (first < 0) return false;
                 faces.Add(new Face
                 {
-                    cells = cells.ToArray(), center = (a + b + c) / 3, pinned = pinned,
+                    cells = cells.ToArray(), pinned = pinned,
+                    area = Math.Abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)),
                     mesh = mesh, index = i / 3
                 });
             }
             return true;
         }
 
+        sealed class Piece
+        {
+            public Face[] faces;
+            public int[] cells;
+            public Vertex[] vertices;
+            public Piece left, right;
+            public float area;
+
+            public Piece(Face face, Vertex[] corners)
+            {
+                faces = new[] { face };
+                cells = face.cells;
+                vertices = corners[0] == corners[1] || corners[1] == corners[2] || corners[0] == corners[2]
+                    ? corners.Distinct().ToArray() : corners;
+                area = face.area;
+            }
+
+            public Piece(Piece a, Piece b)
+            {
+                left = a;
+                right = b;
+                faces = a.faces.Concat(b.faces).ToArray();
+                cells = a.cells.Union(b.cells).ToArray();
+                vertices = a.vertices.Union(b.vertices).ToArray();
+                area = a.area + b.area;
+            }
+        }
+
+        sealed class Vertex
+        {
+            public SplitBudget budget;
+            public int remaining;
+            public int owner = -1;
+        }
+
+        sealed class SplitBudget
+        {
+            public int available;
+            public int planned;
+        }
+
+        // Build a hierarchy from individual triangles. An edge saves two duplicate vertices;
+        // overlapping footprints also save padding, including between stacked UV islands.
+        List<Piece> GroupTriangles(IEnumerable<Face> movable)
+        {
+            var vertices = new Dictionary<UvAtlasMesh, Vertex[]>();
+            foreach (var mesh in meshes)
+            {
+                var budget = new SplitBudget { available = mesh.SplitLimit };
+                var entries = new Vertex[mesh.Uv.Length];
+                foreach (int i in mesh.Indices)
+                {
+                    if (entries[i] == null) entries[i] = new Vertex { budget = budget };
+                    entries[i].remaining++;
+                }
+                vertices.Add(mesh, entries);
+            }
+
+            var active = new List<Piece>();
+            foreach (var face in movable)
+            {
+                var mesh = face.mesh;
+                var entries = vertices[mesh];
+                int i = face.index * 3;
+                var corners = new[] { entries[mesh.Indices[i]], entries[mesh.Indices[i + 1]], entries[mesh.Indices[i + 2]] };
+                face.corners = corners;
+                if (!face.pinned) active.Add(new Piece(face, corners));
+            }
+
+            var roots = new List<Piece>();
+            var owner = new int[claims.Length];
+            var weights = new Dictionary<(int a, int b), int>();
+            while (active.Count > 0)
+            {
+                Array.Fill(owner, -1);
+                weights.Clear();
+                for (int i = 0; i < active.Count; i++)
+                {
+                    foreach (var vertex in active[i].vertices)
+                    {
+                        Link(vertex.owner, i, SharedVertexWeight);
+                        vertex.owner = i;
+                    }
+                    foreach (int cell in active[i].cells)
+                    {
+                        Link(owner[cell], i, 1);
+                        owner[cell] = i;
+                    }
+                }
+                foreach (var piece in active)
+                    foreach (var v in piece.vertices) v.owner = -1;
+
+                var next = new List<Piece>();
+                var paired = new bool[active.Count];
+                var connected = new bool[active.Count];
+                // Prefer compact neighbours. A round merges each piece at most once.
+                foreach (var pair in weights.OrderByDescending(p =>
+                    (float)p.Value / (active[p.Key.a].cells.Length + active[p.Key.b].cells.Length)))
+                {
+                    var (a, b) = pair.Key;
+                    connected[a] = connected[b] = true;
+                    if (paired[a] || paired[b]) continue;
+                    paired[a] = paired[b] = true;
+                    next.Add(new Piece(active[a], active[b]));
+                }
+                for (int i = 0; i < active.Count; i++)
+                    if (!paired[i]) (connected[i] ? next : roots).Add(active[i]);
+                active = next;
+            }
+            return roots;
+
+            void Link(int a, int b, int weight)
+            {
+                if (a < 0 || a == b) return;
+                weights.TryGetValue((a, b), out int previous);
+                weights[(a, b)] = previous + weight;
+            }
+        }
+
+        // The intersection is the exact additional cost of giving both children distinct UVs.
+        // Plan the largest cuts first so an early fine split cannot consume the entire mesh budget.
+        static bool PlanCut(Piece piece)
+        {
+            foreach (var v in piece.left.vertices) v.owner = 0;
+            bool fits = true;
+            foreach (var v in piece.right.vertices)
+                if (v.owner == 0 && ++v.budget.planned > v.budget.available) fits = false;
+            if (!fits)
+                foreach (var v in piece.right.vertices)
+                    if (v.owner == 0) v.budget.planned--;
+            foreach (var v in piece.left.vertices) v.owner = -1;
+            return fits;
+        }
+
+        // Charge a cut only if the same vertex is still needed outside this piece.
+        // Previously placed pieces have already paid for their copy.
+        static bool Reserve(Piece piece)
+        {
+            foreach (var f in piece.faces)
+                foreach (var v in f.corners) v.remaining--;
+            bool fits = true;
+            foreach (var v in piece.vertices)
+                if (v.remaining > 0 && --v.budget.available < 0) fits = false;
+            if (!fits) Release(piece);
+            return fits;
+        }
+
+        static void Release(Piece piece)
+        {
+            foreach (var v in piece.vertices)
+                if (v.remaining > 0) v.budget.available++;
+            foreach (var f in piece.faces)
+                foreach (var v in f.corners) v.remaining++;
+        }
+
+        void PlaceGroups(List<Piece> roots, List<Piece> placed, int maxCells, bool planCuts)
+        {
+            var pending = new SortedDictionary<int, List<Piece>>();
+            foreach (var root in roots) Enqueue(root);
+            while (pending.Count > 0)
+            {
+                var batch = pending.First();
+                pending.Remove(batch.Key);
+                foreach (var piece in batch.Value.OrderByDescending(p => p.area))
+                {
+                    if (piece.left != null && piece.cells.Length > maxCells && (!planCuts || PlanCut(piece)))
+                    {
+                        Enqueue(piece.left);
+                        Enqueue(piece.right);
+                        continue;
+                    }
+                    if (Reserve(piece))
+                    {
+                        if (Move(piece.faces, piece.cells))
+                        {
+                            placed.Add(piece);
+                            continue;
+                        }
+                        Release(piece);
+                    }
+                    if (piece.left == null) continue;
+                    Enqueue(piece.left);
+                    Enqueue(piece.right);
+                }
+            }
+
+            void Enqueue(Piece piece)
+            {
+                int key = -piece.cells.Length;
+                if (!pending.TryGetValue(key, out var list)) pending.Add(key, list = new List<Piece>());
+                list.Add(piece);
+            }
+        }
+
         public bool Pack()
         {
-            if (parents.All(p => p >= 0)) return false;
-            var groups = faces.GroupBy(f => Root(f.cells[0])).Select(g => g.ToArray())
-                .OrderByDescending(g => g.Sum(f => f.cells.Length)).ToArray();
-            for (int limit = target; ; limit = Math.Min(size, limit * 2))
+            if (faces.Count == 0 || parents.All(p => p >= 0)) return false;
+            var movable = new List<Face>();
+            var fixedGroups = new List<Face[]>();
+            foreach (var group in faces.GroupBy(f => Root(f.cells[0])))
             {
+                if (target < size && group.All(f => f.mesh.CanSplit)) movable.AddRange(group);
+                else if (!group.Any(f => f.pinned)) fixedGroups.Add(group.ToArray());
+            }
+
+            var roots = movable.Count == 0 ? new List<Piece>() : GroupTriangles(movable);
+            var placed = new List<Piece>();
+            int[] best = null;
+            Vector2Int[] moves = null;
+            double bestScore = 0;
+            double totalArea = faces.Sum(f => (double)f.area);
+            int side = target + Mathf.CeilToInt(guard * 2);
+            // First plan cuts within the budget. Retry coarser groups with the actual cost of each
+            // successful placement, since a pinned neighbour or a failed move changes that cost.
+            for (int attempt = 0; attempt < (roots.Count == 0 ? 1 : 3); attempt++)
+            {
+                for (int i = placed.Count - 1; i >= 0; i--) Release(placed[i]);
+                placed.Clear();
                 Array.Clear(claims, 0, claims.Length);
                 foreach (var face in faces)
                 {
@@ -124,17 +337,35 @@ namespace Shell.Protector
                     foreach (int cell in face.cells) claims[cell]++;
                 }
                 for (int i = 0; i < claims.Length; i++) sourceCells[i] = claims[i] == 0 ? -1 : i;
-                bool moved = false;
-                foreach (var group in groups)
-                    moved |= Place(group, group.All(f => f.mesh.CanSplit) ? limit : size);
-                // Retry coarser partitions before falling back to intact islands.
-                if (moved && meshes.All(m => m.Plan(size)))
+                foreach (var group in fixedGroups)
+                    Move(group, group.SelectMany(f => f.cells).Distinct().ToArray());
+
+                int maxCells = side * side << (attempt * 2);
+                PlaceGroups(roots, placed, maxCells, attempt == 0);
+
+                int moved = 0;
+                double area = 0;
+                foreach (var face in faces)
+                    if (face.mesh.Moves[face.index] != Vector2Int.zero)
+                    {
+                        moved++;
+                        area += face.area;
+                    }
+                // Count coverage in both UV space and triangle count so dense features still matter.
+                double score = area / Math.Max(totalArea, 1e-8) + (double)moved / faces.Count;
+                if (score > bestScore)
                 {
-                    foreach (var mesh in meshes) mesh.Commit();
-                    break;
+                    bestScore = score;
+                    best = (int[])sourceCells.Clone();
+                    moves = faces.Select(f => f.mesh.Moves[f.index]).ToArray();
                 }
-                if (!moved || limit >= size) return false;
+                if (moved == faces.Count) break;
             }
+            if (best == null) return false;
+            Array.Copy(best, sourceCells, best.Length);
+            for (int i = 0; i < faces.Count; i++) faces[i].mesh.Moves[faces[i].index] = moves[i];
+            if (!meshes.All(m => m.Plan(size))) return false;
+            foreach (var mesh in meshes) mesh.Commit();
 
             // Fill unused space from neighbouring occupied cells, never from the original layout.
             var queue = new Queue<int>(Enumerable.Range(0, sourceCells.Length).Where(i => sourceCells[i] >= 0));
@@ -155,46 +386,11 @@ namespace Shell.Protector
             return true;
         }
 
-        bool Place(Face[] group, int limit)
+        bool Move(Face[] group, int[] cells)
         {
-            if (limit >= size || group.Length == 1) return Move(group);
-
-            Vector2 min = group[0].center, max = min;
-            foreach (var face in group)
-            {
-                min = Vector2.Min(min, face.center);
-                max = Vector2.Max(max, face.center);
-            }
-            Vector2 span = max - min;
-            int axis = span.x >= span.y ? 0 : 1;
-            bool splitFirst = span[axis] > limit;
-            if (!splitFirst)
-            {
-                if (Move(group)) return true;
-                // A pinned edge or a narrow gap can still leave room for part of a target-sized piece.
-                if (span[axis] <= Math.Max(1f, limit * .5f)) return false;
-            }
-
-            // Never split a triangle or resample its attributes.
-            float middle = (min[axis] + max[axis]) * .5f;
-            var low = new List<Face>();
-            var high = new List<Face>();
-            foreach (var face in group) (face.center[axis] < middle ? low : high).Add(face);
-            bool moved = Place(low.ToArray(), limit);
-            moved |= Place(high.ToArray(), limit);
-            // A successful child already owns its padding. Only retry the parent if both failed.
-            return moved || (splitFirst && Move(group));
-        }
-
-        bool Move(Face[] group)
-        {
-            if (group.Any(face => face.pinned)) return false;
-            var cells = new HashSet<int>();
             int left = size, bottom = size, right = 0, top = 0;
-            foreach (var face in group)
-            foreach (int cell in face.cells)
+            foreach (int cell in cells)
             {
-                if (!cells.Add(cell)) continue;
                 left = Math.Min(left, cell % size);
                 right = Math.Max(right, cell % size);
                 bottom = Math.Min(bottom, cell / size);
