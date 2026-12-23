@@ -127,7 +127,7 @@ namespace Shell.Protector
             // The fixed key bytes are stored in the encrypted materials, so nobody has to remember them and each build picks new ones.
             Result.keyBytes = KeyGenerator.MakeKeyBytes(KeyGenerator.GenerateRandomString(16 - settings.KeySize), settings.UserKey.GetKeyBytes());
             Result.meshSecret = settings.BindMeshSecret ? MeshSecretBinder.GenerateSecret() : 0u;
-            Debug.Log("Key bytes: " + string.Join(", ", Result.keyBytes));
+            //Debug.Log("Key bytes: " + string.Join(", ", Result.keyBytes));
 
             paths = new OutputPaths(settings.AssetDir, source);
             paths.PrepareFolders(writer, settings.DeleteFolders && AssetDatabase.IsValidFolder(paths.Avatar));
