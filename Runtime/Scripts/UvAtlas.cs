@@ -10,7 +10,7 @@ namespace Shell.Protector
     // Only the final UVs and pixels leave this build step.
     public sealed class UvAtlas
     {
-        const int TargetPixels = 64;
+        const int TargetPixels = 32;
         readonly int size;
         readonly int[] parents;
         readonly int target;
