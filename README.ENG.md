@@ -5,9 +5,9 @@
 
 [한국어](./README.md) | **English** | [日本語](./README.JP.md)
 
-ShellProtector encrypts a VRChat avatar's textures before upload, and a shader decrypts them in real time in game.
+A protection tool that helps prevent VRChat avatars from being ripped and reused without permission.
 
-If someone rips the avatar from the cache, its textures come out as noise, so the avatar is hard to copy as is or to edit and redistribute. Part of the decryption key can only be derived from a password, which you enter in game with the accompanying OSC program.
+ShellProtector encrypts your avatar's textures on upload and displays the avatar normally in game **only after you enter your password**. If someone rips the avatar from the cache, its textures stay scrambled, making it much harder to copy or edit and redistribute.
 
 - VCC repository: https://shell4026.github.io/VCC/
 - OSC program: [ShellProtectorOSC](https://github.com/Shell4026/ShellProtectorOSC)
@@ -17,25 +17,20 @@ If someone rips the avatar from the cache, its textures come out as noise, so th
 - [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
-- [Usage](#usage)
-- [Password and OSC](#password-and-osc)
-- [Material advanced settings](#material-advanced-settings)
-- [How it works](#how-it-works)
+- [Quick start](#quick-start)
+- [Password and key sync](#password-and-key-sync)
+- [Options and extra protection](#options-and-extra-protection)
 - [Performance](#performance)
 - [Security and limitations](#security-and-limitations)
 - [Troubleshooting](#troubleshooting)
 
 ## Features
 
-- Main texture encryption. The texture shows as noise until the password is correct.
-- Optional emission map encryption. Selected maps emit no light until the password is correct.
-- Vertex encryption (optional, experimental). The vertices and normals of the meshes are shifted slightly. The shader puts them back once the password is correct, and a ripped mesh keeps the distorted shape.
-- Fallback textures. Viewers whose Safety settings block shaders, or who see the avatar before it is decrypted, get a low-resolution texture instead of noise.
-- BlendShape obfuscation renames and shuffles shapes on selected meshes and can also split their deformation data.
-- Hierarchy obfuscation (optional). Every object of the avatar gets an unreadable name when it is uploaded.
-- Parameter obfuscation (optional). The parameters the avatar changes itself get unreadable names when it is uploaded. Parameters that only come in through OSC, such as face tracking, keep their names.
-- Asset name obfuscation (optional). Materials, animations, animator layers and states, menus and more get unreadable names when the avatar is uploaded.
-- With Modular Avatar (NDMF), the avatar is encrypted automatically on upload, and the original avatar stays untouched.
+- **Texture protection**: Encrypts the main textures of the parts you choose. The original textures stay hidden until the password is entered.
+- **Emission protection (optional)**: Choose specific emission slots to encrypt. They stay dark until unlocked.
+- **Fallback textures**: Viewers whose Safety settings block shaders, or who see the avatar before it unlocks, see a low-resolution fallback texture instead of harsh noise.
+- **Optional extra protection**: Obfuscate BlendShapes, object names (hierarchy), parameters, and asset names, or enable experimental features (UV0 repacking and vertex encryption) as needed.
+- **Non-destructive workflow**: With Modular Avatar (NDMF) installed, encryption runs automatically on upload without modifying your original avatar.
 
 ## Requirements
 
@@ -43,184 +38,168 @@ If someone rips the avatar from the cache, its textures come out as noise, so th
 | --- | --- |
 | Unity | 2022.3 |
 | VRChat SDK | Avatars 3.1 or later |
-| Shaders | Poiyomi 8.x, 9.x, 10.x, 11.x (including Pro), PCSS4Poi (not recommended)<br>lilToon 1.3.8 – 2.3.4 |
+| Shaders | Poiyomi 8.x – 11.x (including Pro), PCSS4Poi (not recommended)<br>lilToon 1.3.8 – 2.3.4 |
 | Texture formats | RGB24, RGBA32, DXT1, DXT5, BC7 |
 
-- Crunch-compressed textures are converted to DXT1/DXT5 automatically.
-- BC7 costs about twice as much GPU time and memory as DXT. Use it only for textures that need its quality. ([Cost by texture format](#cost-by-texture-format))
+- Crunch-compressed textures are converted to DXT1/DXT5 automatically during build.
+- **BC7** uses roughly twice as much GPU time and memory as DXT. Use it only for textures that truly need the extra quality.
 
 ## Installation
 
-Install it with VCC (VRChat Creator Companion).
+Install ShellProtector using VCC (VRChat Creator Companion).
 
 <img width="1260" height="284" alt="VCC" src="https://github.com/user-attachments/assets/986aebcd-4b7f-4af0-99ba-6ce0cf9da117" />
 
-1. Click **Add to VCC** on https://shell4026.github.io/VCC/, or add this URL in VCC under Settings → Packages → Add Repository:
+1. Click **Add to VCC** at https://shell4026.github.io/VCC/, or add this URL in VCC under **Settings → Packages → Add Repository**:
    ```
    https://Shell4026.github.io/VCC/index.json
    ```
-2. Add **Shell Protector** to your project in Manage Project.
+2. Open **Manage Project** for your project and add **Shell Protector**.
 
-## Usage
+## Quick start
 
-1. Right-click the avatar in the Hierarchy and select **ShellProtector**. The component is added under the avatar, and the `Body` object (the one with the face) is added as a target.
-2. Add the objects or materials to encrypt.
-3. Set a user password (up to 16 characters). See [Password and OSC](#password-and-osc).
-4. Upload the avatar.
+### Step 1: Set up and upload your avatar
 
-**If Modular Avatar is installed, you're done.** The avatar is encrypted on upload.
+1. Right-click your avatar in the Unity Hierarchy and choose **ShellProtector**.
+   - The component is added under the avatar, and the `Body` object (with the face) is registered automatically.
+2. Add any other objects or materials you want to protect to **Object list** or **Material List**.
+3. Enter a **User password** (up to 16 characters).
+4. Upload your avatar as usual.
 
-Without Modular Avatar, encrypt it yourself before uploading:
+**If Modular Avatar is installed, you're done.** Your avatar is encrypted automatically on upload.
 
-1. Click **Encrypt!**. The avatar is duplicated and the original is deactivated.
-2. On the duplicate's Shell Protector Tester component, click **Check encryption success**. If the avatar looks like the original, it worked.
-3. Click **Done & Reset**, then upload the duplicated avatar.
+> Encrypting too many objects can cause lag when loading the avatar in game. It is best to protect only the parts that matter most, such as the face and body.
 
-> Encrypting too many objects can cause lag when the avatar loads in game. Encrypt only the textures you really need to protect.
+<details>
+<summary>Manual encryption (if you don't use Modular Avatar)</summary>
 
-## Password and OSC
+1. Click **Encrypt!** at the bottom of the Inspector. A copy of your avatar is created and the original is disabled.
+2. On the copy's **Shell Protector Tester** component, click **Check encryption success** and verify that the avatar looks normal.
+3. Click **Done & Reset**, then upload the copied avatar.
 
-You enter the password in game through the OSC program to make the avatar look normal.
+</details>
 
-> **ShellProtector 3.0 requires ShellProtectorOSC 1.7 or later.** Older OSC versions can't unlock the avatar. The **Download latest OSC** button in the inspector gets the latest one.
+### Step 2: Unlock your avatar in VRChat (OSC program)
 
-1. Download ShellProtectorOSC, unzip it and run `ShellProtectorOSC.exe`.
-2. Switch to the uploaded avatar in VRChat.
-3. Enter your user password in the OSC program.
+When you first put on the uploaded avatar, it will appear locked. Run the companion OSC program and enter your password to unlock it.
+
+> **ShellProtector 3.0 and later require ShellProtectorOSC 1.7 or later.** Older OSC versions cannot unlock the avatar. Use the **Download latest OSC** button in the Inspector to get the latest version.
+
+1. Download **ShellProtectorOSC**, extract it, and run `ShellProtectorOSC.exe`.
+2. Switch to your uploaded avatar in VRChat.
+3. Enter the **User password** you set in Unity.
+
+With the default setting (**Sync speed 2**), you only need to enter your password **once**. The key is saved in the avatar, so you can close the OSC program and your avatar will stay unlocked even after restarting VRChat.
+
+## Password and key sync
 
 ### Password
 
-The password is up to 16 characters, and the whole 16-byte key comes from it.
+- Up to 16 characters.
+- A short or easy-to-guess password weakens protection. Use **all 16 characters with a strong, hard-to-guess password**.
+- If you change the password and re-upload, you will need to enter the new password once in the OSC program.
 
 ### Sync speed
 
-The number of key bytes synced at once.
+Choose how quickly the key syncs to other players versus how many avatar parameter bits it uses.
 
-- **1**: Uses the fewest parameters. The key isn't saved in the avatar, so the OSC program has to keep running while you play.
-- **2, 4**: The key syncs faster and is saved in the avatar. You only need to run the OSC program once.
+| Sync speed | Parameter cost | Keep OSC running? | Notes |
+| --- | --- | --- | --- |
+| **1** | 13 bits | Yes, while playing | Uses the fewest parameters / Key broadcast menu unavailable |
+| **2 (Default)** | 20 bits | Run once | Key saved in avatar / Key broadcast menu available |
+| **4** | 35 bits | Run once | Fastest sync / Key broadcast menu available |
 
-Parameter cost in bits:
-
-| Speed 1 | Speed 2 | Speed 4 |
-| --- | --- | --- |
-| 13 | 20 | 35 |
-
-The inspector shows how many bits are used and how many are free.
+The Inspector shows your avatar's current parameter usage and remaining space.
 
 ### Key broadcast control menu
 
-Available at sync speed 2 or higher and on by default. It adds a `ShellProtector` submenu to the avatar's Expressions Menu so you can control when the key is sent to other players. It uses local-only parameters, costs no extra sync bits, and keeps your own view decrypted even while broadcasting is off.
+Available at **sync speed 2 or higher** and enabled by default. It adds a `ShellProtector` submenu to your avatar's Expressions Menu so you can control when other players receive the decryption key.
 
-- **Key Broadcast**: Toggles continuous key broadcasting to others. Enabled by default; your last choice is saved, so it stays the same after rejoining a world or switching avatars.
-- **Sync Once**: Sends the key once and immediately clears the synced parameters.
+- **Key Broadcast**: Turns continuous key broadcasting to others on or off. Enabled by default; your choice is saved across world changes and avatar switches.
+- **Sync Once**: Sends the key once to players nearby, then stops broadcasting immediately.
 
-Set **Install menu in** to a submenu of the avatar's menu to install it there. Leave it empty to install it in the root menu.
+Even while broadcasting is off, **your own view stays unlocked**, and this menu uses no extra sync parameter bits. Set **Install menu in** to place it inside a specific submenu, or leave it empty to add it to the root menu.
 
 ![Key broadcast control menu](./Documentation~/key_broadcast_menu.png)
 
-## Material advanced settings
+## Options and extra protection
 
-The **Material advanced settings** window lets you change these per material:
+The default settings work well out of the box. Adjust the options below if you need finer control or extra protection.
 
-- Whether to encrypt it
-- Texture filter (Point / Bilinear). Point can alias but is cheaper.
-- Fallback texture (white, black, 4x4 to 128x128)
-- Which emission slots to encrypt
+### Material advanced settings
 
-### Fallback
+Click **Material advanced settings** in the Inspector to customize each material individually:
 
-Viewers whose Safety settings disable shaders see a small fallback texture instead of noise. So does everyone before the password is entered. **Unlit safety fallback** in the advanced options sets every shader's Safety Fallback to Unlit.
+- **Encrypt this material**: Uncheck to skip a specific material on an encrypted object.
+- **Texture filter (`Bilinear` / `Point`)**: `Point` is lighter on the GPU, though it can look slightly pixelated.
+- **Fallback texture**: Choose what viewers see when shaders are blocked by Safety or before unlock (white, black, or 4x4 to 128x128 low-res preview).
+- **Encrypt emission**: Select which emission slots to encrypt (Poiyomi `Emission 0–3`, lilToon `Emission 1–2`).
+  - Unchecked slots remain untouched—except if an unchecked slot uses an encrypted main texture, in which case it is replaced with a fallback texture so the original does not leak.
+  - An emission map that uses the main texture with the same UV settings is protected automatically alongside the main texture at almost no extra cost.
+  - Separate emission maps must be power-of-two `RGB24 / RGBA32 / DXT1 / DXT5` textures. (Masks and gradient textures are not encrypted.)
 
 ![fallback](https://github.com/user-attachments/assets/d3ca69b0-ff08-4793-a4e4-73269bc8efd3)
 
-### Split BlendShapes
+### Obfuscation options
 
-Enable **Obfuscation → BlendShape obfuscation → Split BlendShapes** to divide each eligible shape on the selected meshes into two or three parts. Each build assigns a different random weight scale to each part and compensates in the mesh so the parts reproduce the original expression together. For single-frame shapes split three ways, each affected vertex belongs to two parts, letting the curves vary in slope as well. This option adds curves and can increase mesh size. It is off by default.
+These options hide the internal structure of your avatar so it is harder to inspect or edit if ripped.
 
-On upload, splitting runs after other tools finish optimizing the avatar. Manual encryption applies it to the avatar copy. Shapes driven directly by VRChat for lip sync, eyelids or face tracking, shapes referenced by unmerged MA Blendshape Sync components and shapes with too few moving vertices stay in one piece. **Preserve MMD BlendShapes** also keeps the names and deltas of the supported MMD shapes.
+| Option | Default | What it protects | Good to know |
+| --- | --- | --- | --- |
+| **BlendShape obfuscation** | `Body` auto-added | Renames and shuffles facial/mesh BlendShapes. | **Preserve MMD BlendShapes** is on by default so MMD worlds keep working. |
+| **Split BlendShapes** | Off | Splits each expression into multiple BlendShapes so originals are harder to recover. | Can increase mesh size and animation data. |
+| **Material obfuscation** | On | Hides unused Poiyomi material settings in ripped files. | Poiyomi only. Animated properties are kept intact. |
+| **Hierarchy obfuscation** | Off | Gives every GameObject a random name to hide bone and outfit hierarchy. | Turn off if a gimmick searches for objects by name. (Keeps root `Body` when **Preserve MMD BlendShapes** is on.) |
+| **Asset name obfuscation** | Off | Gives random names to materials, animations, animator layers/states, menus, and generated assets. | Original project files are untouched. In-game avatar debug menus will also show random names. |
+| **Parameter obfuscation** | Off | Renames parameters your avatar writes itself using password-based names. | OSC input parameters (such as face tracking) are kept automatically. Add parameters that external OSC apps read (haptics, leashes, etc.) to **Parameters to keep** (supports `*` suffix). |
 
-### Material obfuscation
+> **Hierarchy, asset name, and parameter obfuscation** only run on upload or Play mode with Modular Avatar (NDMF). They are not applied by the manual **Encrypt!** button.
 
-Works only with Poiyomi and is on by default. A locked Poiyomi shader bakes the values of the properties that aren't animated into its code, so the material's copies are never used, but a ripped material still shows every setting. This option resets those values on encrypted materials to the shader defaults, and removes values the shader doesn't have along with Thry's tag listing the enabled features. Values the shader actually reads, such as render settings and properties marked as animated, are kept.
+### Experimental protection
 
-### Hierarchy obfuscation
+Optional features for stronger protection (all off by default):
 
-Off by default. When the avatar is uploaded or enters Play mode, after every other tool (Modular Avatar, VRCFury, Avatar Optimizer and others), every GameObject of the avatar gets a random name. Animation paths, avatar masks, VRC Animator Play Audio paths and the humanoid Avatar are rebuilt for the new names. A ripped avatar keeps only meaningless names, which makes it harder to fit outfits to its bones or edit it.
+- **Repack UV0 (experimental)**
+  - Splits and rearranges the mesh's UV layout along with the main texture, normal maps, and masks.
+  - Adds no GPU cost in game, but increases build/upload time.
+  - Materials with UV scrolling, decals, or incompatible swaps are skipped automatically, and distant mipmaps or seams may look slightly different.
+- **Vertex encryption (experimental)**
+  - Slightly distorts the mesh shape on parts drawn only with encrypted materials, and restores the original shape in the shader once unlocked. Ripped meshes remain distorted.
+  - Adjust **Strength** to control the distortion. At the default (`0.3`), the avatar is still roughly recognizable while locked.
+  - Viewers whose Safety settings disable shaders, or who see the avatar while locked, will see the distorted shape.
+  - Parts shared with unencrypted materials, Cloth meshes, tessellation shaders, and lilToon FakeShadow are skipped automatically.
 
-- It doesn't apply to the copy that manual encryption (the Encrypt button) creates.
-- With **Preserve MMD BlendShapes** on, the root's `Body`, which MMD worlds find by path, keeps its name.
-- Objects under a child Animator keep their names, so that Animator's animation paths stay valid.
-- Gimmicks that find objects by name at runtime may stop working.
+### Advanced options
 
-### Parameter obfuscation
+Expand **Advanced options** in the Inspector if needed. For most users, the defaults are recommended:
 
-Off by default. When the avatar is uploaded or enters Play mode, after every other tool, the parameters the avatar writes itself are renamed to names derived from the password. The menus, Expression Parameters, the animators (transition conditions, blend trees, state parameters), Parameter Drivers, animations that drive parameters, PhysBones, Contact Receivers and VRC Raycasts are rewritten together.
-
-- A parameter that no menu, Parameter Driver, animation, PhysBone, Contact Receiver or Raycast writes gets its value from OSC or VRChat, so it keeps its name. OSC inputs such as face tracking (VRCFaceTracking) or heart rate fall under this.
-- VRChat's built-in parameters, ShellProtector's key parameters and parameters starting with `FT/`, `v2/` or `bHapticsOSC_` keep their names too.
-- Add parameters that the avatar writes and an OSC app reads (haptics, OSCLeash, …) to **Parameters to keep**. End a name with `*` to keep every parameter that starts with it. A PhysBone's or Contact's parameter is kept together with the parameters derived from it, such as `_IsGrabbed`.
-- The same password gives the same names on every upload, so saved parameter values are kept. Changing the password resets them once.
-- It isn't applied to the copy made by the manual Encrypt button.
-
-### Asset name obfuscation
-
-Off by default. When the avatar is uploaded or enters Play mode, after every other tool and the hierarchy obfuscation, the assets the avatar carries get random names.
-
-- Renamed: materials, animation clips, Avatar Masks, blend trees, animator controllers and their layer and state names, the Expressions Menu, Expression Parameters, and the textures and meshes ShellProtector and other tools made during the build.
-- Your own assets aren't changed. Your materials, clips, masks and menus are copied and the copies renamed; renderers and material swap animations are pointed at the copies.
-- Kept:
-  - Shader names. VRChat's Safety fallback picks a fallback shader by name.
-  - Your own textures, meshes and audio that weren't copied. Copying them would greatly increase build time and disk usage.
-  - VRChat SDK assets and `proxy_` animations. VRChat swaps them for its own animations in game.
-  - Menu item labels and parameter names (parameter obfuscation handles parameters).
-- Layer and state names change, so the in-game avatar debug view shows random names too.
-- The files in the generated folder get random names as well.
-- It isn't applied to the copy made by the manual Encrypt button.
-
-### Emission encryption
-
-Off by default. Only the checked slots are encrypted; unchecked maps stay as they are. An unchecked slot that holds an encrypted main texture gets the fallback texture instead, so the original isn't exposed.
-
-- Slots: Emission 0–3 for Poiyomi, Emission 1–2 for lilToon.
-- An emission map may differ from the main texture in size and format. It must be a power-of-two RGB24, RGBA32, DXT1 or DXT5 texture, at least 8x4 for DXT.
-- An emission map that is the main texture at the same UV (UV channel, tiling and offset) is not encrypted again: it uses the main texture's decrypted color. It adds almost no size or GPU cost and takes any format. Settings that make the two UVs differ, such as panning only the emission, Poiyomi's Center Out, or lilToon's parallax and UV scrolling, make it encrypted on its own.
-- UV transforms, emission color, masks and blending keep working. Masks and gradient textures themselves are not encrypted.
-- Filtering and wrapping follow the main texture on Poiyomi and the emission map's own settings on lilToon.
-- Anisotropic filtering is not supported.
-
-### Repack UV0 (experimental)
-
-Off by default. During the build, ShellProtector moves UV0 islands on a mesh copy and rearranges the main texture and compatible UV0 maps to match. Normal maps and masks stay unencrypted. Existing encryption settings still apply. No offsets or recovery coordinates are saved.
-
-The build first splits large islands along triangle edges, targeting 64 pixels per piece. It retries with larger pieces if space or the vertex budget runs out. Both sides get padding from the original neighbouring pixels. Duplicate vertices retain normals, tangents, skin weights and all blend shape frames. The triangle count stays the same and the vertex count can increase by up to 15%. Cloth meshes stay intact.
-
-Groups with scrolling, decals, incompatible material swaps or no room to move keep their layout. Regenerated smaller mip levels can look different at a distance or along seams. Repacking takes extra build time without adding shader instructions.
-
-### Vertex encryption (experimental)
-
-Off by default. The vertices of meshes drawn only with encrypted materials are moved a little along their normals, and their normals and tangents are turned slightly. Once the password is correct, the shader puts them back. A ripped mesh keeps only the distorted shape and shading.
-
-- **Strength** sets how far they shift. At 1, vertices move up to about 1.2% of the eye height and normals turn up to about 29 degrees. At the default of 0.3 the avatar is still roughly recognizable while locked.
-- While locked, and for viewers whose Safety settings block shaders, the avatar shows the distorted shape.
-- BlendShapes and bone animation keep working.
-- While it is on, **Bind decryption to mesh UV7** is always on too.
-- Left as they are: parts also drawn with unencrypted materials (including materials swapped in by animations), meshes with Cloth, meshes that have no normals or already use UV6, and parts drawn with tessellation shaders (lilToon, Poiyomi Tessellated) or lilToon FakeShadow.
-
-## How it works
-
-Textures are encrypted with ChaCha before upload, and a shader decrypts them per pixel in game. Part of the 16-byte key lives in the material and the shader; the rest is derived from the password with PBKDF2 and delivered through OSC and avatar parameters. DXT textures keep their compressed format because only the color endpoints are encrypted.
-
-The key layout, texture layout, shader injection and GPU optimizations are covered in the [technical write-up](./HOW_IT_WORKS.md) (Korean only).
+- **Default texture filter / Default fallback texture**: Defaults used for materials not customized in Material advanced settings.
+- **Small mip texture** *(On by default)*: Reduces memory usage and improves performance. May look slightly different at steep angles.
+- **Unlit safety fallback** *(On by default)*: Sets every encrypted shader's Safety Fallback to Unlit.
+- **Bind decryption to mesh UV7** *(On by default)*: Ties texture decryption to the avatar's mesh so textures cannot be baked or decrypted without the mesh. (Always on while Vertex encryption is enabled.)
+- **Clean the output folder / Delete previously encrypted files**: Cleans generated files in `Assets/ShellProtector/Generated`.
 
 ## Performance
 
-Decryption runs per pixel while the avatar is drawn, so the extra GPU time grows with **how much of the screen the avatar covers** and **how many materials are encrypted**.
+Decryption runs while the avatar is rendered on screen, so GPU cost depends on **how much of the screen your avatar covers** and **how many materials are encrypted**.
 
-### Measurements
+- **Typical setup (face + body encrypted)**: Adds about **1–3% (Poiyomi)** or **2.5–7% (lilToon)** of a 90 fps VR frame budget—barely noticeable during normal play.
+- **All materials encrypted**: Cost multiplies and can cause lag when loading the avatar.
+- **Memory**: Increases by about **1 MB** per 2K DXT1 texture. RGB24/RGBA32 barely grow, while BC7 roughly **doubles**. You can check the estimated memory delta directly in the Inspector.
 
-When only the face and body are encrypted, the typical setup, the added time stays at **about 1–3% for Poiyomi and 2.5–7% for lilToon** of a 90 fps VR frame budget (11.1 ms), even with emission encrypted too.
+### Tips to keep it light
 
-**Face + body encrypted** (ms per frame, increase over the original in parentheses)
+1. Encrypt **only the parts you really need to protect** (such as face and body) and only the emission slots you need.
+2. Prefer **DXT1 or DXT5** texture formats whenever possible. (BC7 costs roughly 2× the GPU time and memory of DXT.)
+3. Keep **Small mip texture** enabled in Advanced options (on by default).
+4. If you want even lighter rendering, switch individual materials to **Point** filtering in Material advanced settings (may show slight aliasing).
+
+<details>
+<summary>Detailed GPU benchmark results</summary>
+
+#### GPU cost by encrypted materials (ms/frame, increase over original in parentheses)
+
+**Face + body encrypted**
 
 | Shader | View | Original | Encrypted | Encrypted + emission |
 | --- | --- | --- | --- | --- |
@@ -229,7 +208,7 @@ When only the face and body are encrypted, the typical setup, the added time sta
 | lilToon | Full body | 0.592 | 0.719 (+0.13) | 0.865 (+0.27) |
 | lilToon | Close-up | 1.475 | 1.835 (+0.36) | 2.268 (+0.79) |
 
-**All 23 materials encrypted** (stress test)
+**All 23 materials encrypted (stress test)**
 
 | Shader | View | Original | Encrypted | Encrypted + emission |
 | --- | --- | --- | --- | --- |
@@ -238,31 +217,10 @@ When only the face and body are encrypted, the typical setup, the added time sta
 | lilToon | Full body | 0.581 | 1.279 (+0.70) | 2.176 (+1.60) |
 | lilToon | Close-up | 1.466 | 3.239 (+1.77) | 5.447 (+3.98) |
 
-- Main texture encryption costs about the same on Poiyomi and lilToon. It looks larger on Poiyomi as a percentage only because the unencrypted Poiyomi material is much lighter.
-- Emission encryption costs 1.1–3× more on lilToon than on Poiyomi, and the gap widens as the avatar fills more of the screen.
-- Encrypting every material multiplies the cost. Encrypt only the materials you need to protect, and only the emission slots you need.
+- Setup: RTX 3060 Ti (Direct3D 11), i5-12400F, Unity 2022.3.22f1 editor, ShellProtector 3.0.0, Manuka avatar (ChaCha, Bilinear, 2880x2880, no MSAA, full body ~18% / close-up ~48% of screen).
+- These are editor measurements for relative comparison; real VRChat sessions and AMD GPUs may differ.
 
-<details>
-<summary>Test setup</summary>
-
-- GPU: NVIDIA GeForce RTX 3060 Ti (Direct3D 11), CPU: Intel Core i5-12400F
-- Unity 2022.3.22f1 editor, ShellProtector 2.8.0
-- Avatar: Manuka, with new Poiyomi Toon (locked) and lilToon materials using the original main textures
-  - Face 2048 RGB24, body and costume 2048 DXT1, hair 4096 DXT1
-  - Emission map: the same 2048 DXT1 texture on every material, bilinear
-- Encryption: ChaCha, bilinear filter
-- Screen: 2880x2880, no MSAA, one directional light, front view, T-pose
-  - Full body: the avatar covers about 18% of the screen (about 1.5 M pixels)
-  - Close-up: about 48% (about 4 M pixels)
-- 30 warm-up frames, then 7 runs of 100 frames per case, interleaved; the median is reported
-
-</details>
-
-These are editor measurements. In VRChat, with other avatars, post-processing and stereo VR rendering, the absolute numbers will differ, so read them as a comparison under equal conditions. AMD GPUs haven't been measured yet; they are more sensitive to integer division and divergent branches and may show higher costs than NVIDIA.
-
-### Cost by texture format
-
-On another avatar, the face and body materials were encrypted with their main textures converted to each format. (Poiyomi, ms per frame; in parentheses, the increase: over the original avatar for full body and face close-up, and over the unencrypted material of the same format for the full screen.) The avatar and screen size differ from the measurements above, so the absolute numbers can't be compared with them.
+#### GPU cost by texture format (Poiyomi, ms/frame)
 
 | Format | Full body | Face close-up | One material filling the screen | Memory (2 textures) |
 | --- | --- | --- | --- | --- |
@@ -273,79 +231,59 @@ On another avatar, the face and body materials were encrypted with their main te
 | RGBA32 | 1.029 (+0.10) | 2.867 (+0.72) | 7.335 (+4.66) | 42.7 MB → 42.7 MB |
 | BC7 | 1.121 (+0.19) | 3.268 (+1.12) | 10.082 (+7.37) | 10.7 MB → 21.4 MB |
 
-- DXT1/DXT5 are the lightest and grow the least in memory. Use DXT where you can.
-- RGB24/RGBA32 cost about 30% more than DXT, and take a lot of memory because they are uncompressed to begin with.
-- BC7 costs about twice as much as DXT and doubles in memory. Its blocks have different modes, so the shader has to decode them itself.
-
-<details>
-<summary>Test setup</summary>
-
-- GPU: NVIDIA GeForce RTX 3060 Ti (Direct3D 11)
-- Unity 2022.3.22f1 (batch mode), ShellProtector 3.0.0
-- Avatar: Poiyomi Pro (locked). Only the face and body materials are encrypted, with both 2048 main textures converted to each format (with mipmaps). The originals are DXT1 (body) and BC7 (face).
-- Encryption: ChaCha, bilinear filter, no emission
-- Screen: 3840x2160, no MSAA, one directional light, front view, T-pose
-  - Full body: the whole avatar fits the screen height
-  - Face close-up: the face fills the screen height
-  - One material filling the screen: the body material drawn on a full-screen quad
-- 9 runs of 40 frames per case, interleaved; the median is reported, without the cost of an empty camera render (about 0.11 ms)
+- Setup: RTX 3060 Ti, Unity 2022.3.22f1, ShellProtector 3.0.0, 3840x2160, locked Poiyomi Pro, face + body 2048 textures (DXT1/DXT5 lightest, RGB/RGBA ~30% heavier, BC7 ~2× heavier).
 
 </details>
 
-### Memory
-
-Slightly more than the original: about 1 MB for a 2K DXT1 texture. RGB24/RGBA32 barely grow, and BC7 about doubles. An encrypted emission map takes about 1.5× (DXT1) or 1.25× (DXT5) its original size.
-
-### Reducing the cost
-
-- Encrypt only the materials and emission slots you really need.
-- Turn on **Small mip texture** in the advanced options. It saves memory and improves performance, though the avatar may look slightly different at steep angles.
-
 ## Security and limitations
 
-No protection is perfect. ShellProtector is meant to stop **indiscriminate ripping and sharing of avatars**, and with a password that is hard to guess it does.
+No protection is 100% unbreakable. ShellProtector is designed to stop **indiscriminate avatar ripping and sharing**, and with a strong password it handles that effectively.
 
-- Someone in the same world who persistently analyzes network packets can capture the synced key values.
-- The user key is derived from the password, so a short or guessable password weakens it. Use all 16 characters and a password that is hard to guess.
+- Someone in the same world who persistently analyzes network traffic can capture the synced key. If you want to limit who receives your key, use the **Key broadcast control menu** to broadcast only when needed.
+- Short or guessable passwords weaken security. Always use a **16-character, hard-to-guess password**.
+
+> If you're curious about the encryption layout, key derivation, and shader internals, see the [technical write-up](./HOW_IT_WORKS.md) (Korean only).
 
 ## Troubleshooting
 
-Please report problems in [Issues](https://github.com/Shell4026/ShellProtector/issues).
+If the steps below don't fix your issue, open **Debug → Create bug report** at the bottom of the Inspector and attach the report to [Issues](https://github.com/Shell4026/ShellProtector/issues).
+*(Only enable **Include key bytes** when sending the report directly to the developer.)*
 
 ### `is not supported texture format!`
 
-Select the texture and change its format to DXT1/RGB24 or DXT5/RGBA32 in the Inspector. Use DXT5 or RGBA32 for textures with transparency.
+Select the texture in Unity and change its format in the Inspector to **DXT1** (no transparency) or **DXT5** (with transparency). (`RGB24`, `RGBA32`, and `BC7` are also supported, though DXT is recommended.)
 
 ![texture](https://github.com/Shell4026/ShellProtector/assets/104874910/872f9d15-7b89-4381-b940-00514bd60638)
 
-### The avatar doesn't change after entering the password
+### The avatar stays locked after entering the password
 
-1. Make sure the OSC program is 1.7 or later.
-2. In VRChat, open the Action Menu and click Options → OSC → Reset Config.
-3. If that doesn't help, delete `C:\Users\<user>\AppData\LocalLow\VRChat\VRChat\OSC`.
+1. Make sure **ShellProtectorOSC** is version **1.7 or later**.
+2. In VRChat's Action Menu, click **Options → OSC → Reset Config**.
+3. If it still doesn't work, delete `C:\Users\<user>\AppData\LocalLow\VRChat\VRChat\OSC` and try again.
 
-### Others still see the encrypted avatar
+### I see my avatar normally, but others still see it locked
 
-- They need to turn off shader and animation Safety, or use Show Avatar on you.
-- At sync speed 1, values may not reach others depending on server or network conditions. Raise the Refresh rate in the OSC program a little, or use sync speed 2 or higher.
-- Parameter compression assets can also cause this.
-- If nothing else works, it may be a VRChat parameter sync issue. Change the password and upload again.
+- Other players need shader and animation Safety turned off, or **Show Avatar** enabled for you.
+- Check that **Key Broadcast** is turned on in your `ShellProtector` Expressions Menu.
+- At **sync speed 1**, sync packets can occasionally be missed depending on server or network conditions. Raise the Refresh rate slightly in the OSC program, or switch to **sync speed 2 or higher**.
+- Parameter compression assets can conflict with key syncing.
+- If none of the above helps, it may be a VRChat parameter sync glitch—try changing your password and re-uploading.
 
-### lilToon: the avatar doesn't return to normal in the tester
+### lilToon: the avatar doesn't look normal in the tester
 
-This is a lilToon issue, and the uploaded avatar is often fine. Try one of these:
+This is a lilToon editor quirk, and the uploaded avatar is usually fine. Try these in order:
 
-1. Delete your avatar's folder under `Assets/ShellProtector/Generated` and encrypt again.
+1. Delete your avatar's folder inside `Assets/ShellProtector/Generated` and encrypt again.
 2. Restart Unity.
-3. Click Assets → lilToon → Refresh Shaders. (This takes a while.)
+3. Click **Assets → lilToon → Refresh Shaders**. *(This takes a while.)*
 
-### Some parts are a single color
+### Some parts appear as a single solid color
 
 Encrypt again and restart Unity.
 
-### A texture disappeared from the material
+### A texture in another slot was replaced
 
-If the main texture is also used in another slot, it's removed from that slot so the original doesn't leak through it. Put a different texture in the empty slot. Rim light and outline textures are the exception: they use the decrypted main texture.
+If your encrypted main texture is also assigned to another material slot, ShellProtector replaces that slot with a fallback texture so the original image does not leak. Assign a separate texture to that slot if needed. *(Rim light and outline textures are an exception and automatically use the decrypted main texture.)*
 
 ## License
 
