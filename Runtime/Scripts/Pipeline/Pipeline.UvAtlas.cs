@@ -422,7 +422,7 @@ namespace Shell.Protector
             var processed = Result.processedTextures[main];
             foreach (var fallback in processed.Fallbacks)
             {
-                if (fallback == null || fallback == fallbackBlack || fallback == fallbackWhite || fallback.width <= 1 ||
+                if (fallback == null || fallback == FallbackBlack || fallback == FallbackWhite || fallback.width <= 1 ||
                     !AssetDatabase.GetAssetPath(fallback).StartsWith(paths.Tex + "/", StringComparison.OrdinalIgnoreCase)) continue;
                 var copy = TextureEncryptManager.GenerateFallback(packed[main], fallback.width);
                 writer.CreateAssetInFolder(copy, paths.Folders.TexGuid, paths.FallbackTextureName(main));
@@ -477,7 +477,7 @@ namespace Shell.Protector
                         if (!EditorUtility.IsPersistent(map)) writer.CreateAssetInFolder(map, paths.Folders.TexGuid, map.name + ".asset");
                         target.SetTexture(name, map);
                     }
-                    EmissionEncryption.Apply(temp, target, key, cipher, secrets, writer, paths.Folders.TexGuid, mask);
+                    EmissionEncryption.Apply(temp, target, key, cipher, secrets, writer, paths.Folders.TexGuid, FallbackBlack, mask);
                 }
                 finally { Object.DestroyImmediate(temp); }
                 EditorUtility.SetDirty(target);

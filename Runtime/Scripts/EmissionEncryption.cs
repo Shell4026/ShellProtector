@@ -173,9 +173,11 @@ namespace Shell.Protector
         }
 
         // secrets: those compiled into the target's shader, the same ones its main texture is encrypted with.
-        public static void Apply(Material source, Material target, byte[] key, IEncryptor cipher, ShaderSecrets secrets, AssetWriter writer, string folderGuid, int emissionMask = 0)
+        public static void Apply(Material source, Material target, byte[] key, IEncryptor cipher, ShaderSecrets secrets, AssetWriter writer, string folderGuid, Texture2D fallbackBlack, int emissionMask = 0)
         {
             if (emissionMask == 0) return;
+            // Unity can crash resolving its built-in black texture on repeated Play Mode entry.
+            if (fallbackBlack == null) throw new InvalidOperationException("Cannot load Runtime/black.png for emission encryption.");
             if (cipher is Chacha20 chacha) secrets.ConfigureChacha(chacha);
             key = secrets.MaskKey(key);
             bool poiyomi = AssetManager.GetInstance().IsPoiyomi(source.shader);
@@ -190,7 +192,7 @@ namespace Shell.Protector
                 if (ReusesMainTexture(source, slot))
                 {
                     target.SetVector(SettingsProperty(slot), new Vector4(ReusedMainTexture, 0, 0, 0));
-                    target.SetTexture(map, Texture2D.blackTexture);
+                    target.SetTexture(map, fallbackBlack);
                     continue;
                 }
                 if (!(source.GetTexture(map) is Texture2D texture) || !SupportsFormat(texture))
@@ -222,7 +224,7 @@ namespace Shell.Protector
                     target.SetVector(SettingsProperty(slot), new Vector4(format, texture.isDataSRGB ? 1 : 0, encrypted.Texture1.mipmapCount - 1, (int)sampler.filterMode));
                     target.SetVector(WrapProperty(slot), new Vector4((int)sampler.wrapModeU, (int)sampler.wrapModeV, sampler.mipMapBias, domain));
                     // Keep UV transforms, but remove the original image from the output material.
-                    target.SetTexture(map, Texture2D.blackTexture);
+                    target.SetTexture(map, fallbackBlack);
                 }
                 finally
                 {

@@ -30,7 +30,7 @@ namespace Shell.Protector
                     result.SetTexture(name, fallback);
         }
 
-        public Material CreateEncryptedMaterial(string folderGuid, string fileName, Material source, Shader shader, Texture2D fallback, Texture2D mip, AuxiliaryTextures auxiliary, ProcessedTexture texture, byte[] keyBytes, int fixedKeySize, IEncryptor encryptor, Injector injector, ShaderSecrets secrets, int emissionMask = 0, MaterialObfuscator obfuscator = null, ShaderObfuscation obfuscation = null, uint meshSecret = 0u, bool encryptVertices = false)
+        public Material CreateEncryptedMaterial(string folderGuid, string fileName, Material source, Shader shader, Texture2D fallback, Texture2D mip, AuxiliaryTextures auxiliary, ProcessedTexture texture, byte[] keyBytes, int fixedKeySize, IEncryptor encryptor, Injector injector, ShaderSecrets secrets, Texture2D fallbackBlack, int emissionMask = 0, MaterialObfuscator obfuscator = null, ShaderObfuscation obfuscation = null, uint meshSecret = 0u, bool encryptVertices = false)
         {
             obfuscation = obfuscation ?? ShaderObfuscation.Identity;
             Material result = new Material(source.shader);
@@ -80,7 +80,7 @@ namespace Shell.Protector
             TextureEncryptManager.SetFormatKeywords(result, originalTex);
             if (texture.Encrypted.Layout != null)
                 BC7Format.SetLayoutProperties(result, texture.Encrypted.Layout);
-            EmissionEncryption.Apply(source, result, effectiveKey, encryptor, secrets, writer, folderGuid, emissionMask);
+            EmissionEncryption.Apply(source, result, effectiveKey, encryptor, secrets, writer, folderGuid, fallbackBlack, emissionMask);
             if (obfuscator != null)
             {
                 int reset = obfuscator.Apply(result, source);

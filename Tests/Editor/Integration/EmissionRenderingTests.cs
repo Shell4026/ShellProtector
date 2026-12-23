@@ -168,11 +168,13 @@ namespace Shell.Protector.Tests.Integration
             target.SetInteger(obf.HashMagic, 42);
             target.SetInteger(obf.PasswordHash, unchecked((int)KeyGenerator.SimpleHash(key, 42, secrets)));
             injector.SetKeywords(target);
+            var black = AssetDatabase.LoadAssetAtPath<Texture2D>(OutputPaths.Combine(Path.GetDirectoryName(runtime).Replace('\\', '/'), "black.png"));
+            Assert.That(black, Is.Not.Null);
             int assetCount = AssetDatabase.FindAssets("t:Texture", new[] { root }).Length;
             if (encrypt)
-                EmissionEncryption.Apply(source, target, key, cipher, secrets, writer, AssetDatabase.AssetPathToGUID(root), 1 << slot);
+                EmissionEncryption.Apply(source, target, key, cipher, secrets, writer, AssetDatabase.AssetPathToGUID(root), black, 1 << slot);
             else
-                EmissionEncryption.Apply(source, target, key, cipher, secrets, writer, AssetDatabase.AssetPathToGUID(root));
+                EmissionEncryption.Apply(source, target, key, cipher, secrets, writer, AssetDatabase.AssetPathToGUID(root), black);
             // Poiyomi's optimizer clears maps belonging to disabled features.
             Assert.That(target.HasProperty(unselected), Is.EqualTo(source.HasProperty(unselected)));
             if (source.HasProperty(unselected))
@@ -182,13 +184,13 @@ namespace Shell.Protector.Tests.Integration
             if (encrypt && shareMain)
             {
                 Assert.That(EmissionEncryption.ReusesMainTexture(source, slot), Is.True);
-                Assert.That(target.GetTexture(map), Is.Not.EqualTo(emission));
+                Assert.That(target.GetTexture(map), Is.EqualTo(black));
                 Assert.That(target.GetVector(EmissionEncryption.SettingsProperty(slot)).x, Is.EqualTo(EmissionEncryption.ReusedMainTexture));
                 Assert.That(AssetDatabase.FindAssets("t:Texture", new[] { root }).Length, Is.EqualTo(assetCount), "Reusing the main texture writes no emission texture.");
             }
             else if (encrypt)
             {
-                Assert.That(target.GetTexture(map), Is.Not.EqualTo(emission));
+                Assert.That(target.GetTexture(map), Is.EqualTo(black));
                 var encryptedEmission = (Texture2D)target.GetTexture(EmissionEncryption.TextureProperty(slot));
                 Assert.That(encryptedEmission.width, Is.EqualTo(64));
                 Assert.That(encryptedEmission.format, Is.EqualTo(format));
@@ -213,12 +215,12 @@ namespace Shell.Protector.Tests.Integration
                 pipeline.Result.processedTextures[emission] = new ProcessedTexture
                 {
                     Encrypted = encryptedMain,
-                    Fallbacks = new List<Texture2D> { Texture2D.blackTexture },
+                    Fallbacks = new List<Texture2D> { black },
                     FallbackOptions = new List<int> { 0 }
                 };
                 pipeline.ReplaceProtectedTextures();
                 Assert.That(avatar.GetComponent<MeshRenderer>().sharedMaterial, Is.SameAs(cleaned), "Material swaps point at the encrypted material, so it must not be replaced by a copy.");
-                Assert.That(cleaned.GetTexture(map), Is.EqualTo(Texture2D.blackTexture), "An unselected emission map that holds a protected texture must take its fallback.");
+                Assert.That(cleaned.GetTexture(map), Is.EqualTo(black), "An unselected emission map that holds a protected texture must take its fallback.");
             }
             Color32[] actual = SupportedShaderRenderingTests.RenderMaterial(target);
             Assert.That(ShaderUtil.ShaderHasError(encryptedShader), Is.False, encryptedShader.name);
@@ -229,6 +231,28 @@ namespace Shell.Protector.Tests.Integration
                 Assert.That(locked.Average(c => (c.r + c.g + c.b) / 3.0), Is.LessThan(2), "Wrong keys must hide selected emission.");
             else
                 SupportedShaderRenderingTests.AssertRenderedRgbClose(reference, locked, "Unselected emission");
+        }
+
+        [TestCase(ShellProtectorFallback.White, "white.png")]
+        [TestCase(ShellProtectorFallback.Black, "black.png")]
+        public void Pipeline_SelectsSolidFallbackWithoutPrepare(ShellProtectorFallback option, string fileName)
+        {
+            var avatar = new GameObject();
+            objects.Add(avatar);
+            var settings = avatar.AddComponent<ShellProtector>().CreateSettings();
+            settings.Fallback = (int)option;
+            var pipeline = new Pipeline(new BuildRequest(avatar, false), settings, new BuildResult());
+            var processed = new ProcessedTexture
+            {
+                Fallbacks = new List<Texture2D>(),
+                FallbackOptions = new List<int>()
+            };
+            var generate = typeof(Pipeline).GetMethod("GenerateFallbackTexture",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var fallback = (Texture2D)generate.Invoke(pipeline, new object[] { null, null, null, processed });
+            Assert.That(fallback, Is.Not.Null);
+            Assert.That(AssetDatabase.GetAssetPath(fallback), Is.EqualTo(OutputPaths.Combine(settings.RuntimeDir, fileName)));
+            Assert.That(processed.Fallbacks, Is.EqualTo(new[] { fallback }));
         }
 
         // An encrypted emission map, and a protected texture in a slot that can't reuse the decrypted main color, take
@@ -273,13 +297,15 @@ namespace Shell.Protector.Tests.Integration
             BuildSettings settings = protector.CreateSettings();
             var fallback = AssetDatabase.LoadAssetAtPath<Texture2D>(OutputPaths.Combine(settings.RuntimeDir, "encryption_fallback.png"));
             Assert.That(fallback, Is.Not.Null);
+            var black = AssetDatabase.LoadAssetAtPath<Texture2D>(OutputPaths.Combine(settings.RuntimeDir, "black.png"));
+            Assert.That(black, Is.Not.Null);
 
             var pipeline = new Pipeline(new BuildRequest(avatar, false), settings);
             pipeline.Result.encryptedMaterials[source] = encrypted;
             pipeline.Result.processedTextures[other] = new ProcessedTexture
             {
                 Encrypted = new EncryptResult(),
-                Fallbacks = new List<Texture2D> { Texture2D.blackTexture },
+                Fallbacks = new List<Texture2D> { black },
                 FallbackOptions = new List<int> { 0 }
             };
             pipeline.Result.encryptedEmissionMaps.Add(emission);

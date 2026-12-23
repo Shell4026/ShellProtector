@@ -426,9 +426,9 @@ namespace Shell.Protector
 
             Texture2D fallback;
             if (fallbackOption == (int)ShellProtectorFallback.White)
-                fallback = fallbackWhite;
+                fallback = FallbackWhite;
             else if (fallbackOption == (int)ShellProtectorFallback.Black)
-                fallback = fallbackBlack;
+                fallback = FallbackBlack;
             else
             {
                 fallback = TextureEncryptManager.GenerateFallback(mainTexture, FallbackSize(fallbackOption));
@@ -454,7 +454,7 @@ namespace Shell.Protector
             int emissionMask = settings.MaterialOptions.TryGetValue(mat, out var option) && option != null ? option.EmissionMask : 0;
             // Only a locked Poiyomi shader bakes the values into its code; lilToon reads them all from the material.
             MaterialObfuscator obfuscator = settings.ObfuscateMaterials && shaderManager.IsPoiyomi(source.shader) && shaderManager.IsLockPoiyomi(source) ? materialObfuscator : null;
-            Material newMat = materialEncryptor.CreateEncryptedMaterial(paths.Folders.MatGuid, paths.EncryptedMaterialName(mat), source, encryptedShader, fallback, mip, auxiliary, processedTexture, Result.keyBytes, 16 - settings.KeySize, encryptor, injector, secrets, emissionMask, obfuscator, obfuscation, Result.meshSecret, settings.EncryptVertices);
+            Material newMat = materialEncryptor.CreateEncryptedMaterial(paths.Folders.MatGuid, paths.EncryptedMaterialName(mat), source, encryptedShader, fallback, mip, auxiliary, processedTexture, Result.keyBytes, 16 - settings.KeySize, encryptor, injector, secrets, FallbackBlack, emissionMask, obfuscator, obfuscation, Result.meshSecret, settings.EncryptVertices);
             Debug.LogFormat("{0} : create encrypted material : {1}", mat.name, AssetDatabase.GetAssetPath(newMat));
 
             if (!Result.encryptedMaterials.ContainsKey(mat))

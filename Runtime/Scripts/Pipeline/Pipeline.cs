@@ -40,6 +40,17 @@ namespace Shell.Protector
         // The avatar being rewritten: the copy when cloning, otherwise the requested avatar.
         public GameObject Avatar { get; private set; }
 
+        // UV repacking can run on a fresh deferred pipeline without Prepare.
+        Texture2D FallbackWhite => LoadFallback(ref fallbackWhite, "white.png");
+        Texture2D FallbackBlack => LoadFallback(ref fallbackBlack, "black.png");
+
+        Texture2D LoadFallback(ref Texture2D texture, string fileName)
+        {
+            if (texture == null)
+                texture = AssetDatabase.LoadAssetAtPath<Texture2D>(OutputPaths.Combine(settings.RuntimeDir, fileName));
+            return texture;
+        }
+
         // For a slot that has no generated fallback of its own. Loaded on first use, since the avatar steps and the deferred
         // pass also run without Prepare.
         Texture2D EncryptionFallback
@@ -112,9 +123,6 @@ namespace Shell.Protector
             Debug.Log("AssetDir: " + settings.AssetDir);
             CleanOutdatedOutputs();
             SaltRegistry.Register(settings.UserKey.Salt);
-
-            fallbackWhite = AssetDatabase.LoadAssetAtPath<Texture2D>(OutputPaths.Combine(settings.RuntimeDir, "white.png"));
-            fallbackBlack = AssetDatabase.LoadAssetAtPath<Texture2D>(OutputPaths.Combine(settings.RuntimeDir, "black.png"));
 
             source.SetActive(true);
             Avatar = source;
