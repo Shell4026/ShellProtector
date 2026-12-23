@@ -101,12 +101,127 @@ namespace Shell.Protector.Tests.Integration
             AssertRenderedRgbClose(reference, RenderMaterial(material, geometry: mesh), shaderName + " split UV");
         }
 
+        [TestCase("lilToon")]
+        [TestCase("Hidden/lilToonOutline")]
+        [TestCase(".poiyomi/Poiyomi Toon")]
+        [TestCase(".poiyomi/Old Versions/10.0/Poiyomi Toon")]
+        [TestCase(".poiyomi/Old Versions/9.3/Poiyomi Toon")]
+        public void UvAtlas_RespectsMapCoordinatesAndProceduralEffects(string shaderName)
+        {
+            var source = new Material(FindSupportedShader(shaderName));
+            var target = new Material(source);
+            var normal = new Texture2D(64, 64);
+            var live = new RenderTexture(64, 64, 0);
+            sceneObjects.AddRange(new Object[] { source, target, normal, live });
+            var pipeline = new Pipeline(null, new BuildSettings());
+            var collect = typeof(Pipeline).GetMethod("CollectAtlasMaps", BindingFlags.Instance | BindingFlags.NonPublic);
+            var names = new List<string>();
+            bool CanPack()
+            {
+                names.Clear();
+                return (bool)collect.Invoke(pipeline, new object[] { source, target, new HashSet<Texture2D>(), names });
+            }
+            void Set(string property, float value)
+            {
+                Assert.That(source.HasProperty(property), Is.True, property);
+                source.SetFloat(property, value);
+                target.SetFloat(property, value);
+            }
+
+            bool lil = shaderName.Contains("lilToon");
+            string map = lil ? "_Bump2ndMap" : "_BumpMap";
+            string mode = map + (lil ? "_UVMode" : "UV");
+            source.SetTexture(map, normal);
+            target.SetTexture(map, normal);
+            Assert.That(CanPack(), Is.True);
+            Assert.That(names, Does.Contain(map));
+            target.SetTextureOffset(map, Vector2.one * .25f);
+            Assert.That(CanPack(), Is.False, "Offset introduced after encryption");
+            target.SetTextureOffset(map, Vector2.zero);
+            target.SetTexture(map, live);
+            Assert.That(CanPack(), Is.False, "Optimizer replaced a UV0 map");
+            source.SetTexture(map, live);
+            Assert.That(CanPack(), Is.False, "UV0 RenderTexture");
+            Set(mode, 1);
+            Assert.That(CanPack(), Is.True, "Independent UV1");
+            Assert.That(names, Does.Not.Contain(map));
+            target.SetFloat(mode, 0);
+            Assert.That(CanPack(), Is.False, "Optimizer switched UV1 to UV0");
+            Set(mode, 1);
+            Set(lil ? "_UseGlitter" : "_GlitterEnable", 1);
+            string glitter = lil ? "_GlitterUVMode" : "_GlitterUV";
+            Set(glitter, 0);
+            Assert.That(CanPack(), Is.False, "Procedural glitter on UV0");
+            Set(glitter, 1);
+            Assert.That(CanPack(), Is.True, "Procedural glitter on UV1");
+            if (lil)
+            {
+                Set("_UseAudioLink", 1);
+                Set("_AudioLinkUVMode", 2);
+                Assert.That(CanPack(), Is.False, "AudioLink fragment UV0");
+                Set("_AudioLinkUVMode", 1);
+                Set("_AudioLink2Vertex", 1);
+                Set("_AudioLinkVertexUVMode", 2);
+                Assert.That(CanPack(), Is.False, "AudioLink vertex UV0");
+                Set("_AudioLink2Vertex", 0);
+                Assert.That(CanPack(), Is.True);
+                foreach (string property in new[] { "_DissolveParams", "_Main2ndDissolveParams", "_Main3rdDissolveParams" })
+                {
+                    source.SetVector(property, new Vector4(2, 0, .5f, .1f));
+                    Assert.That(CanPack(), Is.False, property);
+                    source.SetVector(property, new Vector4(3, 0, .5f, .1f));
+                    Assert.That(CanPack(), Is.True, "Object-space dissolve");
+                }
+                source.SetTexture("_Main2ndTex", normal);
+                target.SetTexture("_Main2ndTex", normal);
+                Set("_Main2ndTexShouldCopy", 1);
+                Assert.That(CanPack(), Is.False, "Mirrored UV0");
+                Set("_Main2ndTexShouldCopy", 0);
+                source.SetVector("_Main2ndTexDecalAnimation", new Vector4(2, 2, 4, 30));
+                Assert.That(CanPack(), Is.False, "Animated decal");
+                Set("_Main2ndTex_UVMode", 2);
+                Assert.That(CanPack(), Is.True, "Independent UV2");
+                Assert.That(names, Does.Not.Contain("_Main2ndTex"));
+            }
+            else
+            {
+                source.SetTexture(map, normal);
+                target.SetTexture(map, normal);
+                Set(mode, 6);
+                Assert.That(CanPack(), Is.False, "Polar");
+                Set(mode, 7);
+                Assert.That(CanPack(), Is.False, "Distorted");
+                Set(mode, 2);
+                Assert.That(CanPack(), Is.True);
+                Assert.That(names, Does.Not.Contain(map));
+                Set("_DecalEnabled3", 1);
+                Assert.That(CanPack(), Is.False, "Fourth decal");
+                Set("_DecalEnabled3", 0);
+                if (!source.HasProperty("_DissolveP2PUV")) return;
+                Set("_EnableDissolve", 1);
+                Set("_DissolveType", 2);
+                Set("_DissolveP2PWorldLocal", 3);
+                Set("_DissolveP2PUV", 0);
+                Assert.That(CanPack(), Is.False, "UV0 point-to-point dissolve");
+                Set("_DissolveP2PUV", 1);
+                Assert.That(CanPack(), Is.True, "UV1 point-to-point dissolve");
+            }
+        }
+
         [TestCase("lilToon", false, false)]
+        [TestCase("Hidden/lilToonOutline", false, false)]
         [TestCase(".poiyomi/Poiyomi Toon", true, false)]
         [TestCase(".poiyomi/Poiyomi Toon", false, true)]
         public void UvAtlas_UpdatesOptimizerCloneAndItsFallback(string shaderName, bool registered, bool deepCopy)
         {
             var fixture = CreateFixture("Opt", FindSupportedShader(shaderName));
+            if (shaderName.Contains("lilToon"))
+            {
+                foreach (string name in new[] { "_BaseMap", "_BaseColorMap", "_RimColorTex", "_RimShadeMask", "_OutlineTex" })
+                    fixture.Material.SetTexture(name, fixture.Material.mainTexture);
+                EditorUtility.SetDirty(fixture.Material);
+                AssetDatabase.SaveAssets();
+            }
             var avatar = fixture.Avatar;
             var original = GetBodyMesh(avatar);
             original.uv = original.uv.Select(v => v * .5f + Vector2.one * .25f).ToArray();
@@ -142,6 +257,16 @@ namespace Shell.Protector.Tests.Integration
             Assert.That(mesh.uv, Is.Not.EqualTo(original.uv));
             var packed = (Texture2D)clone.mainTexture;
             Assert.That(first.mainTexture, Is.SameAs(packed));
+            if (shaderName.Contains("lilToon"))
+            {
+                Assert.AreEqual(clone.GetTexture(obf.EncryptTexture0), clone.GetTexture("_RimColorTex"));
+                foreach (string name in new[] { "_BaseMap", "_BaseColorMap", "_RimShadeMask", "_OutlineTex" })
+                {
+                    Assert.AreEqual(fixture.Material.mainTexture, fixture.Material.GetTexture(name));
+                    Assert.AreEqual(packed, first.GetTexture(name));
+                    Assert.AreEqual(packed, clone.GetTexture(name));
+                }
+            }
             Assert.That(first.GetTexture(obf.EncryptTexture0), Is.SameAs(clone.GetTexture(obf.EncryptTexture0)));
             Assert.That(packed.width, Is.EqualTo(fallback.width));
             Assert.That(packed.GetRawTextureData(), Is.Not.EqualTo(fallback.GetRawTextureData()));

@@ -18,6 +18,18 @@ namespace Shell.Protector
             this.rounds = rounds;
         }
 
+        // lilToon also saves the main image under the URP and HDRP property names. Keep these
+        // aliases on the same fallback before optimizers or material swaps copy the material.
+        static void SetMainFallback(Material result, Material source, Texture fallback)
+        {
+            result.mainTexture = fallback;
+            // Injected outline and transparent shader names no longer contain "lilToon".
+            if (!AssetManager.GetInstance().IsLilToon(source.shader)) return;
+            foreach (string name in new[] { "_BaseMap", "_BaseColorMap" })
+                if (result.HasProperty(name) && result.GetTexture(name) == source.mainTexture)
+                    result.SetTexture(name, fallback);
+        }
+
         public Material CreateEncryptedMaterial(string folderGuid, string fileName, Material source, Shader shader, Texture2D fallback, Texture2D mip, AuxiliaryTextures auxiliary, ProcessedTexture texture, byte[] keyBytes, int fixedKeySize, IEncryptor encryptor, Injector injector, ShaderSecrets secrets, int emissionMask = 0, MaterialObfuscator obfuscator = null, ShaderObfuscation obfuscation = null, uint meshSecret = 0u, bool encryptVertices = false)
         {
             obfuscation = obfuscation ?? ShaderObfuscation.Identity;
@@ -25,7 +37,7 @@ namespace Shell.Protector
             result.CopyPropertiesFromMaterial(source);
             result.shader = shader;
             var originalTex = (Texture2D)result.mainTexture;
-            result.mainTexture = fallback;
+            SetMainFallback(result, source, fallback);
 
             if (texture.Encrypted.Texture1 != null)
                 result.SetTexture(obfuscation.EncryptTexture0, texture.Encrypted.Texture1);

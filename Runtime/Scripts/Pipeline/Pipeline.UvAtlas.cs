@@ -187,7 +187,11 @@ namespace Shell.Protector
                     string name = binding.propertyName;
                     if (name != "m_Mesh" && !(name.StartsWith("material.", StringComparison.Ordinal) &&
                         (binding.isPPtrCurve || name.Contains("_ST.") || name.Contains("UV") || name.Contains("Pan") ||
-                         name.Contains("Scroll") || name.Contains("Angle") || name.Contains("Stochastic") || name.Contains("Decal") || name.Contains("Parallax")))) continue;
+                         name.Contains("Scroll") || name.Contains("Angle") || name.Contains("Stochastic") || name.Contains("Decal") || name.Contains("Parallax") ||
+                         name.Contains("DissolveParams.x") || name.Contains("EnableDissolve") || name.Contains("DissolveType") || name.Contains("DissolveP2PWorldLocal") ||
+                         name.Contains("CenterOutEnabled") || name.Contains("MainPixelMode") || name.Contains("ShouldCopy") ||
+                         name.Contains("ShouldFlip") || name.Contains("GlitterEnable") || name.Contains("UseGlitter") ||
+                         name.Contains("UseAudioLink") || name.Contains("AudioLink2Vertex")))) continue;
                     var target = string.IsNullOrEmpty(binding.path) ? Avatar.transform : Avatar.transform.Find(binding.path);
                     if (target != null) targets.Add(target.gameObject);
                 }
@@ -203,6 +207,9 @@ namespace Shell.Protector
             {
                 Material source = sources[target];
                 var names = new List<string>();
+                if (Moving(source, "_MainTexPan") || Moving(source, "_MainTex_ScrollRotate") ||
+                    Moving(target, "_MainTexPan") || Moving(target, "_MainTex_ScrollRotate"))
+                    return SkipAtlas(main, "main texture scroll or rotation on " + source.name);
                 if (!CollectAtlasMaps(source, target, maps, names)) return SkipAtlas(main, "unsupported UV settings or map on " + source.name);
                 properties[target] = names;
             }
@@ -263,55 +270,105 @@ namespace Shell.Protector
             }
         }
 
-        static bool Enabled(Material mat, string property) => mat.HasProperty(property) && mat.GetFloat(property) != 0;
+        static float AtlasValue(Material mat, string property) => mat.HasProperty(property) ? mat.GetFloat(property) : 0;
+        static bool Enabled(Material mat, string property) => AtlasValue(mat, property) != 0;
+        static bool DerivedFromUv0(float mode) => mode == 0 || mode == 6 || mode == 7;
         static bool Moving(Material mat, string property) => mat.HasProperty(property) && mat.GetVector(property) != Vector4.zero;
+
+        static bool UsesUvDissolve(Material mat, string property) =>
+            mat.HasProperty(property) && Mathf.RoundToInt(mat.GetVector(property).x) == 2;
+
+        static bool CanMoveUv0(Material mat)
+        {
+            if (Enabled(mat, "_PoiParallax") || Enabled(mat, "_PoiInternalParallax") ||
+                Enabled(mat, "_MainTexUV") || Enabled(mat, "_UseParallax") || Enabled(mat, "_ParallaxEnabled") ||
+                Enabled(mat, "_MainPixelMode") || Enabled(mat, "_ShiftBackfaceUV") || Enabled(mat, "_MainTexStochastic") ||
+                mat.mainTextureScale != Vector2.one || mat.mainTextureOffset != Vector2.zero) return false;
+            for (int i = 0; i < 4; i++)
+                if (Enabled(mat, "_DecalEnabled" + (i == 0 ? "" : i.ToString()))) return false;
+
+            // Procedural effects depend on the coordinates themselves, even with no texture assigned.
+            if (Enabled(mat, "_GlitterEnable") && DerivedFromUv0(AtlasValue(mat, "_GlitterUV")) ||
+                Enabled(mat, "_UseGlitter") && !Enabled(mat, "_GlitterUVMode")) return false;
+            if (Enabled(mat, "_EnableDissolve") && AtlasValue(mat, "_DissolveType") == 2 &&
+                AtlasValue(mat, "_DissolveP2PWorldLocal") == 3 &&
+                !Enabled(mat, "_DissolveP2PUV")) return false;
+            if (UsesUvDissolve(mat, "_DissolveParams") || UsesUvDissolve(mat, "_Main2ndDissolveParams") ||
+                UsesUvDissolve(mat, "_Main3rdDissolveParams")) return false;
+            if (Enabled(mat, "_UseAudioLink") && (AtlasValue(mat, "_AudioLinkUVMode") == 2 ||
+                Enabled(mat, "_AudioLink2Vertex") && AtlasValue(mat, "_AudioLinkVertexUVMode") == 2)) return false;
+            return true;
+        }
+
+        static bool TransformedLayer(Material mat, string name)
+        {
+            if (Enabled(mat, name + "Angle") || Enabled(mat, name + "IsDecal") || Enabled(mat, name + "ShouldCopy") ||
+                Enabled(mat, name + "ShouldFlipMirror") || Enabled(mat, name + "ShouldFlipCopy")) return true;
+            if (!mat.HasProperty(name + "DecalAnimation")) return false;
+            var frames = mat.GetVector(name + "DecalAnimation");
+            if (!mat.HasProperty(name + "DecalSubParam")) return false;
+            var scale = mat.GetVector(name + "DecalSubParam");
+            return frames.x != 1 || frames.y != 1 || frames.z != 1 || scale.x != 1 || scale.y != 1 || scale.z != 0;
+        }
+
+        static bool TransformedMap(Material mat, string name, int slot)
+        {
+            if (slot >= 0 && (Enabled(mat, "_EmissionCenterOutEnabled" + (slot == 0 ? "" : slot.ToString())) ||
+                Enabled(mat, slot == 0 ? "_EmissionParallaxDepth" : "_Emission2ndParallaxDepth"))) return true;
+            if ((name == "_Main2ndTex" || name == "_Main3rdTex") && TransformedLayer(mat, name)) return true;
+            return Moving(mat, name + "Pan") || Moving(mat, name + "_ScrollRotate") ||
+                Enabled(mat, name + "Stochastic") || mat.GetTextureScale(name) != Vector2.one ||
+                mat.GetTextureOffset(name) != Vector2.zero;
+        }
 
         bool CollectAtlasMaps(Material source, Material target, HashSet<Texture2D> maps, List<string> names)
         {
-            if (Enabled(source, "_PoiParallax") || Enabled(source, "_PoiInternalParallax") ||
-                Enabled(source, "_Main2ndTexAngle") || Enabled(source, "_Main3rdTexAngle") ||
-                Enabled(source, "_MainTexUV") || Enabled(source, "_UseParallax") || Enabled(source, "_ParallaxEnabled") ||
-                Enabled(source, "_MainPixelMode") || Enabled(source, "_ShiftBackfaceUV") || Enabled(source, "_MainTexStochastic") ||
-                Enabled(source, "_Main2ndTexIsDecal") || Enabled(source, "_Main3rdTexIsDecal") ||
-                source.mainTextureScale != Vector2.one || source.mainTextureOffset != Vector2.zero ||
-                Moving(source, "_MainTexPan") || Moving(source, "_MainTex_ScrollRotate")) return false;
-            for (int i = 0; i < 4; i++)
-                if (Enabled(source, "_DecalEnabled" + (i == 0 ? "" : i.ToString()))) return false;
-
+            if (!CanMoveUv0(source) || !CanMoveUv0(target)) return false;
             int mask = AtlasEmissionMask(source);
-            var emission = shaderManager.IsPoiyomi(source.shader) ? EmissionEncryption.PoiyomiMaps : EmissionEncryption.LilToonMaps;
+            bool poiyomi = shaderManager.IsPoiyomi(source.shader);
+            bool locked = poiyomi && shaderManager.IsLockPoiyomi(target);
+            var emission = poiyomi ? EmissionEncryption.PoiyomiMaps : EmissionEncryption.LilToonMaps;
             foreach (string name in source.GetTexturePropertyNames())
             {
-                if (name == "_MainTex" || !(source.GetTexture(name) is Texture2D map) || map.width == 1 && map.height == 1) continue;
+                if (name == "_MainTex") continue;
+                Texture texture = source.GetTexture(name);
+                Texture current = target.HasProperty(name) ? target.GetTexture(name) : null;
+                if (texture == null && current == null) continue;
                 int slot = Array.IndexOf(emission, name);
                 bool encrypt = slot >= 0 && (mask & (1 << slot)) != 0;
-                if (!encrypt && (!target.HasProperty(name) || target.GetTexture(name) == null)) continue;
-                if ((name == "_BaseMap" || name == "_BaseColorMap") && map == source.mainTexture && target.GetTexture(name) != map) continue;
+                if (!encrypt && current == null) continue;
+                if ((name == "_BaseMap" || name == "_BaseColorMap") && texture == source.mainTexture && current != texture) continue;
                 // Poiyomi samples these lookup tables by lighting and view angle, independently of UV0.
                 if (name == "_PoiCalibratedDFG" || name == "_Realism2DViewRamp") continue;
                 if (name == "_MatCapTex" || name == "_MatCap2ndTex" || name == "_Matcap" || name == "_Matcap2" ||
                     name == "_ShadowColorTexLUT" || name == "_MainGradationTex" || name == "_ToonRamp") continue;
-                if (Enabled(source, name + "UV") || Enabled(source, name + "_UVMode"))
+                if (texture != null && texture.dimension != TextureDimension.Tex2D) continue;
+                if (texture != null && texture.width == 1 && texture.height == 1 && SameAtlasTexture(texture, current)) continue;
+                string selector = source.HasProperty(name + "UV") ? name + "UV" : name + "_UVMode";
+                float mode = AtlasValue(source, selector);
+                // Locked Poiyomi bakes the selector and can reset its property to zero.
+                if (target.HasProperty(selector) && target.GetFloat(selector) != mode &&
+                    !(locked && !Enabled(target, selector))) return false;
+                if (mode != 0)
                 {
-                    // Polar and distorted UVs are calculated from UV0, unlike UV1-3 or screen coordinates.
-                    if (source.HasProperty(name + "UV"))
-                    {
-                        float mode = source.GetFloat(name + "UV");
-                        if (mode == 6 || mode == 7) return false;
-                    }
+                    // Polar and distorted UVs are calculated from UV0.
+                    if (DerivedFromUv0(mode)) return false;
                     continue;
                 }
-                if (slot >= 0 && (Enabled(source, "_EmissionCenterOutEnabled" + (slot == 0 ? "" : slot.ToString())) ||
-                    Enabled(source, slot == 0 ? "_EmissionParallaxDepth" : "_Emission2ndParallaxDepth"))) return false;
-                if (Moving(source, name + "Pan") || Moving(source, name + "_ScrollRotate") ||
-                    Enabled(source, name + "Stochastic") || source.GetTextureScale(name) != Vector2.one ||
-                    source.GetTextureOffset(name) != Vector2.zero) return false;
+                // A live RenderTexture or a new map added by an optimizer has no static pixels to repack here.
+                if (!(texture is Texture2D map)) return false;
+                if (TransformedMap(source, name, slot) || target.HasProperty(name) && TransformedMap(target, name, slot)) return false;
                 if (slot < 0 && !name.Contains("Mask") && !name.Contains("Bump") && !name.Contains("Normal") &&
                     !name.Contains("Rim") && !name.Contains("Outline") && !name.Contains("Shadow") &&
-                    name != "_Main2ndTex" && name != "_Main3rdTex" && !source.HasProperty(name + "UV")) return false;
+                    name != "_Main2ndTex" && name != "_Main3rdTex" && name != "_GlitterColorTex" &&
+                    !source.HasProperty(name + "UV")) return false;
                 // Never put an unencrypted copy of a protected image in an auxiliary slot.
-                if (!encrypt && !SameAtlasTexture(target.GetTexture(name), map)) continue;
-                if (!encrypt && (Result.processedTextures.ContainsKey(map) || Result.encryptedEmissionMaps.Contains(map))) return false;
+                if (!encrypt && (Result.processedTextures.ContainsKey(map) || Result.encryptedEmissionMaps.Contains(map)))
+                {
+                    if (SameAtlasTexture(current, map)) return false;
+                    continue;
+                }
+                if (!encrypt && !SameAtlasTexture(current, map)) return false;
                 maps.Add(map);
                 names.Add(name);
             }

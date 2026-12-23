@@ -128,7 +128,7 @@ namespace Shell.Protector
                 {
                     if (!(mat.GetTexture(name) is Texture2D texture))
                         continue;
-                    Texture replacement = GetEncryptedMaterialSlot(mat, name, texture, pair.Key.mainTexture);
+                    Texture replacement = GetEncryptedMaterialSlot(mat, name, texture, pair.Key);
                     if (replacement == null)
                         continue;
                     mat.SetTexture(name, replacement);
@@ -143,7 +143,7 @@ namespace Shell.Protector
         }
 
         // null leaves the slot to the copy from GetFallbackMaterial.
-        Texture GetEncryptedMaterialSlot(Material mat, string name, Texture2D texture, Texture mainTexture)
+        Texture GetEncryptedMaterialSlot(Material mat, string name, Texture2D texture, Material source)
         {
             if (!Result.processedTextures.TryGetValue(texture, out ProcessedTexture processed))
             {
@@ -155,9 +155,10 @@ namespace Shell.Protector
             if (EmissionEncryption.IsEmissionMap(mat, name))
                 return GetLargestFallback(processed);
 
-            bool poiyomi = shaderManager.IsPoiyomi(mat.shader);
-            bool lilToon = shaderManager.IsLilToon(mat.shader);
-            bool isMain = texture == mainTexture;
+            // Hidden lilToon variants lose the shader family name when injected.
+            bool poiyomi = shaderManager.IsPoiyomi(source.shader);
+            bool lilToon = shaderManager.IsLilToon(source.shader);
+            bool isMain = texture == source.mainTexture;
             // The injected shader draws the rim with the decrypted main color, so a rim slot holding the main texture takes
             // the material's encrypted texture. Any other protected texture there gets the encryption fallback.
             if (poiyomi && (name == "_RimTex" || name == "_Rim2Tex") || lilToon && name == "_RimColorTex")
