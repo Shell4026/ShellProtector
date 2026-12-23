@@ -310,6 +310,7 @@ namespace Shell.Protector.Tests.Integration
             var pass = fixture.Protector.EncryptWithoutObfuscation();
             var first = GetBodyMaterial(avatar);
             var fallback = (Texture2D)first.mainTexture;
+            var locked = RenderMaterial(first, geometry: original);
             var clone = new Material(first) { renderQueue = 2007 };
             sceneObjects.Add(clone);
             var obf = LilToonShaders.GetObfuscation();
@@ -346,7 +347,10 @@ namespace Shell.Protector.Tests.Integration
             }
             Assert.That(first.GetTexture(obf.EncryptTexture0), Is.SameAs(clone.GetTexture(obf.EncryptTexture0)));
             Assert.That(packed.width, Is.EqualTo(fallback.width));
-            Assert.That(packed.GetRawTextureData(), Is.Not.EqualTo(fallback.GetRawTextureData()));
+            Assert.AreNotEqual(fallback, packed);
+            Assert.AreEqual(FilterMode.Point, packed.filterMode);
+            Assert.AreEqual(1, packed.mipmapCount);
+            AssertRenderedRgbClose(locked, RenderMaterial(clone, geometry: mesh), shaderName + " locked fallback clone");
             for (int i = 0; i < 16; i++)
                 clone.SetFloat(obf.GetKeyProperty(i), obf.EncodeKeyValue(i, userKey[i]));
             AssertRenderedRgbClose(reference, RenderMaterial(clone, geometry: mesh), shaderName + " optimizer clone");

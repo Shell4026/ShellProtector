@@ -2,6 +2,7 @@
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace Shell.Protector.Tests.Unit
 {
@@ -52,6 +53,57 @@ namespace Shell.Protector.Tests.Unit
                     for (int c = 0; c < 4; c++)
                         if (source[p * 4 + c] != moved[q * 4 + c]) Assert.Fail("Changed sample");
                 }
+            }
+        }
+
+        [TestCase(4, 128, false)]
+        [TestCase(8, 128, true)]
+        [TestCase(16, 128, false)]
+        [TestCase(32, 128, true)]
+        [TestCase(64, 64, false)]
+        [TestCase(128, 16, true)]
+        public void RepackedFallbackPreservesPreviewPixelsAndAlphaAtEveryStoredMip(int detail, int grid, bool alpha)
+        {
+            var source = TestAssetScope.CreatePatternTexture(256, 256, TextureFormat.RGBA32, alpha);
+            Texture2D preview = null, packed = null;
+            try
+            {
+                var atlas = new UvAtlas(grid);
+                var uv = Triangle();
+                Assert.IsTrue(atlas.Add(uv, indices) && atlas.Pack());
+                preview = TextureEncryptManager.GenerateFallback(source, detail);
+                packed = atlas.RepackFallback(preview);
+                Assert.AreEqual(detail, preview.width);
+                Assert.AreEqual(Mathf.Max(detail, grid), packed.width);
+                Assert.AreEqual(packed.width, packed.height);
+                Assert.AreEqual(grid, packed.width >> (packed.mipmapCount - 1));
+                Assert.AreEqual(preview.isDataSRGB, packed.isDataSRGB);
+                Assert.AreEqual(FilterMode.Point, packed.filterMode);
+                Assert.IsFalse(packed.isReadable);
+                for (int level = 0; level < packed.mipmapCount; level++)
+                {
+                    int side = packed.width >> level;
+                    int width = detail >> level;
+                    var expected = preview.GetPixels32(level);
+                    var read = AsyncGPUReadback.Request(packed, level);
+                    read.WaitForCompletion();
+                    Assert.IsFalse(read.hasError);
+                    var actual = read.GetData<Color32>();
+                    int dx = Mathf.RoundToInt((uv[0].x - .25f) * side);
+                    int dy = Mathf.RoundToInt((uv[0].y - .25f) * side);
+                    for (int y = 0; y < side / 4; y++)
+                    for (int x = 0; x < side / 4 - y; x++)
+                    {
+                        int u = side / 4 + x, v = side / 4 + y;
+                        Assert.AreEqual(expected[v * width / side * width + u * width / side], actual[(v + dy) * side + u + dx]);
+                    }
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(source);
+                if (preview != null) Object.DestroyImmediate(preview);
+                if (packed != null) Object.DestroyImmediate(packed);
             }
         }
 

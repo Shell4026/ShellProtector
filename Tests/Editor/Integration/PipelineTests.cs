@@ -1408,6 +1408,32 @@ namespace Shell.Protector.Tests.Integration
             Assert.That(encryptedMaterial.GetTexture("_OutlineTex").name, Is.EqualTo("encryption_fallback"));
         }
 
+        [TestCase(false, ShellProtectorFallback.Size4)]
+        [TestCase(true, ShellProtectorFallback.Size4)]
+        [TestCase(true, ShellProtectorFallback.White)]
+        [TestCase(true, ShellProtectorFallback.Black)]
+        public void UvAtlas_OnlyReplacesLowResolutionPreviewsAfterPacking(bool repack, ShellProtectorFallback option)
+        {
+            var fixture = CreateFixture("AtlasPreview");
+            var renderer = fixture.Avatar.GetComponentInChildren<SkinnedMeshRenderer>();
+            var uv = renderer.sharedMesh.uv.Select(p => p * .25f + Vector2.one * .25f).ToArray();
+            renderer.sharedMesh.uv = uv;
+            SetSerializedField(fixture.Protector, "repackUv", repack);
+            SetSerializedField(fixture.Protector, "fallback", (int)option);
+            var pass = fixture.Protector.EncryptWithoutObfuscation();
+            var before = renderer.sharedMaterial.mainTexture;
+            Assert.IsNotNull(before);
+            pass.Run(fixture.Avatar);
+            var after = renderer.sharedMaterial.mainTexture;
+            Assert.AreEqual(repack, !uv.SequenceEqual(renderer.sharedMesh.uv));
+            if (option == ShellProtectorFallback.Size4)
+            {
+                Assert.AreEqual(4, before.width);
+                Assert.AreEqual(repack ? 32 : 4, after.width);
+            }
+            if (!repack || option != ShellProtectorFallback.Size4) Assert.AreEqual(before, after);
+        }
+
         [TestCase(false, false)]
         [TestCase(true, false)]
         [TestCase(false, true)]
@@ -1448,6 +1474,9 @@ namespace Shell.Protector.Tests.Integration
             Assert.That(renderer.sharedMaterial.GetTexture(LilToonShaders.GetObfuscation().EncryptTexture0), Is.Not.Null);
             if (scrolling)
             {
+                var preview = (Texture2D)renderer.sharedMaterial.mainTexture;
+                Assert.AreEqual(32, preview.width);
+                Assert.AreEqual(TextureFormat.DXT5, preview.format);
                 Assert.That(mesh.uv, Is.EqualTo(uv));
                 Assert.That(AssetDatabase.GetAssetPath(moved), Is.EqualTo(normalPath));
                 return;

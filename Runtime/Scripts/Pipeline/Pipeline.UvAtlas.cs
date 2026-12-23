@@ -249,7 +249,7 @@ namespace Shell.Protector
                     return false;
                 }
 
-                ApplyAtlasMaterials(main, packed, sources, properties);
+                ApplyAtlasMaterials(main, atlas, packed, sources, properties);
                 foreach (var pair in staged)
                 {
                     Renderer renderer = pair.Key;
@@ -408,8 +408,8 @@ namespace Shell.Protector
         int AtlasEmissionMask(Material source) =>
             settings.MaterialOptions.TryGetValue(source, out var option) && option != null ? option.EmissionMask : 0;
 
-        void ApplyAtlasMaterials(Texture2D main, Dictionary<Texture2D, Texture2D> packed, Dictionary<Material, Material> sources,
-            Dictionary<Material, List<string>> properties)
+        void ApplyAtlasMaterials(Texture2D main, UvAtlas atlas, Dictionary<Texture2D, Texture2D> packed,
+            Dictionary<Material, Material> sources, Dictionary<Material, List<string>> properties)
         {
             // A different plaintext needs a fresh nonce. Rebuild selected emission slots with it as well.
             var obf = LilToonShaders.GetObfuscation();
@@ -424,7 +424,7 @@ namespace Shell.Protector
             {
                 if (fallback == null || fallback == FallbackBlack || fallback == FallbackWhite || fallback.width <= 1 ||
                     !AssetDatabase.GetAssetPath(fallback).StartsWith(paths.Tex + "/", StringComparison.OrdinalIgnoreCase)) continue;
-                var copy = TextureEncryptManager.GenerateFallback(packed[main], fallback.width);
+                var copy = atlas.RepackFallback(fallback);
                 writer.CreateAssetInFolder(copy, paths.Folders.TexGuid, paths.FallbackTextureName(main));
                 fallbacks[fallback] = copy;
             }

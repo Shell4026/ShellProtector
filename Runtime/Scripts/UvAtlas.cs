@@ -427,6 +427,49 @@ namespace Shell.Protector
             return false;
         }
 
+        public Texture2D RepackFallback(Texture2D preview)
+        {
+            // Expand the already reduced preview by nearest neighbour. One texel per cell is
+            // enough for point sampling. Coarser mips or DXT blocks would mix unrelated islands.
+            int side = Math.Max(preview.width, size);
+            int levels = 1;
+            while ((side >> levels) >= size && levels < preview.mipmapCount) levels++;
+            var result = new Texture2D(side, side, TextureFormat.RGBA32, levels, !preview.isDataSRGB)
+            {
+                filterMode = FilterMode.Point,
+                anisoLevel = 0,
+                wrapModeU = preview.wrapModeU,
+                wrapModeV = preview.wrapModeV,
+                alphaIsTransparency = preview.alphaIsTransparency
+            };
+            try
+            {
+                for (int level = 0; level < levels; level++)
+                {
+                    var pixels = preview.GetPixels32(level);
+                    int sourceWidth = preview.width >> level;
+                    int outputWidth = side >> level;
+                    int cellWidth = outputWidth / size;
+                    var output = result.GetPixelData<Color32>(level);
+                    for (int y = 0; y < outputWidth; y++)
+                    for (int x = 0; x < outputWidth; x++)
+                    {
+                        int cell = sourceCells[y / cellWidth * size + x / cellWidth];
+                        int u = cell % size * sourceWidth / size + x % cellWidth;
+                        int v = cell / size * sourceWidth / size + y % cellWidth;
+                        output[y * outputWidth + x] = pixels[v * sourceWidth + u];
+                    }
+                }
+                result.Apply(false, true);
+                return result;
+            }
+            catch
+            {
+                UnityEngine.Object.DestroyImmediate(result);
+                throw;
+            }
+        }
+
         public byte[] CopyCells(byte[] source, int width, int height)
         {
             if (width % size != 0 || height % size != 0 || source.Length % (width * height) != 0)
