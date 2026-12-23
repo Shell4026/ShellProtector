@@ -104,6 +104,11 @@ namespace Shell.Protector
         {
             if (path.StartsWith(paths.Avatar + "/", StringComparison.Ordinal))
                 return !path.StartsWith(paths.Shader + "/", StringComparison.Ordinal);
+            return IsNdmfAsset(path);
+        }
+
+        internal static bool IsNdmfAsset(string path)
+        {
             return NdmfAssetRoots.Any(root => path.StartsWith(root, StringComparison.Ordinal));
         }
 

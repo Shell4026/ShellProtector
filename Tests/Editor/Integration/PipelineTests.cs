@@ -1101,6 +1101,58 @@ namespace Shell.Protector.Tests.Integration
             Assert.That(encryptedMaterial.GetTexture("_OutlineTex").name, Is.EqualTo("encryption_fallback"));
         }
 
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        public void UvAtlas_OnlyRewritesCompatibleUv0AndItsNormalMap(bool deferred, bool scrolling)
+        {
+            var fixture = CreateFixture("UvAtlas");
+            var original = fixture.Avatar.GetComponentInChildren<SkinnedMeshRenderer>().sharedMesh;
+            var uv = original.uv.Select(p => p * .25f + Vector2.one * .25f).ToArray();
+            original.uv = uv;
+            original.uv2 = uv.Select(p => p * .5f).ToArray();
+            var normal = TestAssetScope.CreatePatternTexture(64, 64, TextureFormat.RGBA32, true);
+            string normalPath = TestAssetScope.CreateAsset(normal, "UvAtlas/Normal.asset");
+            fixture.Material.SetFloat("_UseBumpMap", 1);
+            fixture.Material.SetTexture("_BumpMap", normal);
+            if (scrolling) fixture.Material.SetVector("_MainTex_ScrollRotate", new Vector4(1, 0, 0, 0));
+            SetSerializedField(fixture.Protector, "repackUv", true);
+
+            GameObject built;
+            if (deferred)
+            {
+                built = fixture.Avatar;
+                fixture.Protector.EncryptWithoutObfuscation().Run(built);
+            }
+            else
+            {
+                built = fixture.Protector.Encrypt(false);
+                sceneObjects.Add(built);
+            }
+            var renderer = built.GetComponentInChildren<SkinnedMeshRenderer>();
+            var mesh = renderer.sharedMesh;
+            var moved = (Texture2D)renderer.sharedMaterial.GetTexture("_BumpMap");
+            Assert.That(original.uv, Is.EqualTo(uv));
+            Assert.That(mesh.uv2, Is.EqualTo(original.uv2));
+            Assert.That(mesh.uv6, Is.Empty);
+            // Shader import can recreate the managed texture wrapper even for the same asset.
+            normal = AssetDatabase.LoadAssetAtPath<Texture2D>(normalPath);
+            Assert.That(AssetDatabase.GetAssetPath(fixture.Material.GetTexture("_BumpMap")), Is.EqualTo(normalPath));
+            Assert.That(renderer.sharedMaterial.GetTexture(LilToonShaders.GetObfuscation().EncryptTexture0), Is.Not.Null);
+            if (scrolling)
+            {
+                Assert.That(mesh.uv, Is.EqualTo(uv));
+                Assert.That(AssetDatabase.GetAssetPath(moved), Is.EqualTo(normalPath));
+                return;
+            }
+            Assert.That(mesh.uv, Is.Not.EqualTo(uv));
+            Assert.That(AssetDatabase.GetAssetPath(moved), Is.Not.EqualTo(normalPath));
+            Assert.That(moved.format, Is.EqualTo(normal.format));
+            for (int i = 0; i < uv.Length; i++)
+                Assert.That(moved.GetPixelBilinear(mesh.uv[i].x, mesh.uv[i].y),
+                    Is.EqualTo(normal.GetPixelBilinear(uv[i].x, uv[i].y)));
+        }
+
         private Fixture CreateFixture(string name, string assetDir = TestAssetScope.GeneratedRoot)
         {
             Texture2D texture = TestAssetScope.CreatePatternTexture(128, 128, TextureFormat.RGBA32, true);

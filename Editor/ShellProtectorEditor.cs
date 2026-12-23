@@ -47,6 +47,7 @@ namespace Shell.Protector
         SerializedProperty turnOnAllSafetyFallback;
         SerializedProperty obfuscateMaterials;
         SerializedProperty bindMeshSecret;
+        SerializedProperty repackUv;
         SerializedProperty encryptVertices;
         SerializedProperty vertexStrength;
         SerializedProperty obfuscateHierarchy;
@@ -110,6 +111,7 @@ namespace Shell.Protector
             turnOnAllSafetyFallback = serializedObject.FindProperty("turnOnAllSafetyFallback");
             obfuscateMaterials = serializedObject.FindProperty("obfuscateMaterials");
             bindMeshSecret = serializedObject.FindProperty("bindMeshSecret");
+            repackUv = serializedObject.FindProperty("repackUv");
             encryptVertices = serializedObject.FindProperty("encryptVertices");
             vertexStrength = serializedObject.FindProperty("vertexStrength");
             obfuscateHierarchy = serializedObject.FindProperty("obfuscateHierarchy");
@@ -350,6 +352,7 @@ namespace Shell.Protector
                 MaterialAdvancedSettings.ShowWindow(root);
 
             EditorGUILayout.Space(4);
+            Option(repackUv, "Repack UV0 (experimental)", "Moves UV islands and their textures, including normal maps. Skips incompatible materials. Distant mipmaps may look different.");
             Option(encryptVertices, "Vertex encryption (experimental)", "Moves the vertices of meshes drawn only with encrypted materials and turns their normals a little. The shader puts them back with the key, so a ripped mesh keeps the distorted shape.");
             if (encryptVertices.boolValue)
             {

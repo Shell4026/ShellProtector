@@ -40,6 +40,7 @@ namespace Shell.Protector
             {
                 using (timings.Measure("blendshapes"))
                     ObfuscateBlendShapes(clone);
+                if (settings.RepackUv) RepackUv();
                 using (timings.Measure("meshsecret"))
                     BindMeshSecrets();
                 using (timings.Measure("vertices"))
@@ -369,6 +370,7 @@ namespace Shell.Protector
             }
             using (pipeline.timings.Measure("blendshapes"))
                 pipeline.ObfuscateBlendShapes(false);
+            if (settings.RepackUv) pipeline.RepackUv(originalOf);
             using (pipeline.timings.Measure("meshsecret"))
                 pipeline.BindMeshSecrets();
             // After the optimizers, which would merge or rebuild the meshes, and after the mesh secret it mixes into its key.

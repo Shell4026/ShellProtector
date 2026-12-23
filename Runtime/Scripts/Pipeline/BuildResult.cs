@@ -66,6 +66,7 @@ namespace Shell.Protector
         public HashSet<GameObject> meshes { get; } = new HashSet<GameObject>();
         public HashSet<GameObject> keyAnimatedMeshes { get; } = new HashSet<GameObject>();
         public Dictionary<Material, Material> encryptedMaterials { get; } = new Dictionary<Material, Material>();
+        internal Dictionary<Material, ShaderSecrets> atlasSecrets { get; } = new Dictionary<Material, ShaderSecrets>();
         public Dictionary<Texture2D, ProcessedTexture> processedTextures { get; } = new Dictionary<Texture2D, ProcessedTexture>();
         // Extra encryptions of a processed texture for materials whose shaders bake other secrets, such as a lilToon and
         // a Poiyomi material sharing a main texture. Keyed by the texture and ShaderSecrets.ToDefines.

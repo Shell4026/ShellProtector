@@ -181,6 +181,14 @@ Off by default. Only the checked slots are encrypted; unchecked maps stay as the
 - Filtering and wrapping follow the main texture on Poiyomi and the emission map's own settings on lilToon.
 - Anisotropic filtering is not supported.
 
+### Repack UV0 (experimental)
+
+Off by default. During the build, ShellProtector moves UV0 islands on a mesh copy and rearranges the main texture and compatible UV0 maps to match. Normal maps and masks stay unencrypted. Existing encryption settings still apply. No offsets or recovery coordinates are saved.
+
+The build first splits large islands along triangle edges, targeting 64 pixels per piece. It retries with larger pieces if space or the vertex budget runs out. Both sides get padding from the original neighbouring pixels. Duplicate vertices retain normals, tangents, skin weights and all blend shape frames. The triangle count stays the same and the vertex count can increase by up to 15%. Cloth meshes stay intact.
+
+Groups with scrolling, decals, incompatible material swaps or no room to move keep their layout. Regenerated smaller mip levels can look different at a distance or along seams. Repacking takes extra build time without adding shader instructions.
+
 ## How it works
 
 Textures are encrypted with ChaCha before upload, and a shader decrypts them per pixel in game. Part of the 16-byte key lives in the material and the shader; the rest is derived from the password with PBKDF2 and delivered through OSC and avatar parameters. DXT textures keep their compressed format because only the color endpoints are encrypted.

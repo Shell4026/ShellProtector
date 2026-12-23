@@ -41,6 +41,138 @@ namespace Shell.Protector.Tests.Integration
             SaltRegistry.FileOverride = null;
         }
 
+        [TestCase("lilToon", false)]
+        [TestCase("lilToon", true)]
+        [TestCase(".poiyomi/Poiyomi Toon", false)]
+        public void UvAtlas_SplitEdgesRenderWithVertexEncryption(string shaderName, bool deferred)
+        {
+            var fixture = CreateFixture("Cut", FindSupportedShader(shaderName));
+            Mesh original = GetBodyMesh(fixture.Avatar);
+            Unit.UvAtlasSplitTests.MakeStrip(original);
+            if (deferred) original.uv = original.uv.Select(v => v * .5f + Vector2.one * .25f).ToArray();
+            var delta = original.vertices.Select(v => new Vector3(0, v.x * .02f, 0)).ToArray();
+            original.AddBlendShapeFrame("Smile", 100, delta, null, null);
+            fixture.Avatar.GetComponentInChildren<SkinnedMeshRenderer>().SetBlendShapeWeight(0, 47);
+            EditorUtility.SetDirty(original);
+
+            const int side = 512;
+            var texture = new Texture2D(side, side, TextureFormat.RGBA32, true, false);
+            var pixels = new Color32[side * side];
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                int x = i % side, y = i / side;
+                pixels[i] = new Color32((byte)(128 + 100 * Mathf.Sin(.05f * x)), (byte)(y / 2), (byte)(x / 2), 255);
+            }
+            texture.SetPixels32(pixels);
+            texture.Apply();
+            TestAssetScope.CreateAsset(texture, "Cut/main.asset");
+            fixture.Material.mainTexture = texture;
+            EditorUtility.SetDirty(fixture.Material);
+            AssetDatabase.SaveAssets();
+            SetSerializedField(fixture.Protector, "repackUv", true);
+            SetSerializedField(fixture.Protector, "encryptVertices", true);
+            var reference = RenderMaterial(fixture.Material, geometry: original);
+            var userKey = fixture.Protector.GetKeyBytes();
+            GameObject avatar;
+            if (deferred)
+            {
+                avatar = fixture.Avatar;
+                var pass = fixture.Protector.EncryptWithoutObfuscation();
+                var renderer = avatar.GetComponentInChildren<SkinnedMeshRenderer>();
+                var clone = new Material(renderer.sharedMaterial);
+                sceneObjects.Add(clone);
+                renderer.sharedMaterial = clone;
+                pass.Run(avatar);
+            }
+            else
+            {
+                avatar = fixture.Protector.Encrypt(false);
+                sceneObjects.Add(avatar);
+            }
+            var mesh = GetBodyMesh(avatar);
+            var material = GetBodyMaterial(avatar);
+            Assert.That(mesh.vertexCount, Is.GreaterThan(original.vertexCount));
+            Assert.That(mesh.uv7.Length, Is.EqualTo(mesh.vertexCount));
+            Assert.That(mesh.blendShapeCount, Is.EqualTo(1));
+            Assert.That(avatar.GetComponentInChildren<SkinnedMeshRenderer>().GetBlendShapeWeight(0), Is.EqualTo(47f));
+            ShaderObfuscation obf = LilToonShaders.GetObfuscation();
+            for (int i = 0; i < 16; i++)
+                material.SetFloat(obf.GetKeyProperty(i), obf.EncodeKeyValue(i, userKey[i]));
+            AssertRenderedRgbClose(reference, RenderMaterial(material, geometry: mesh), shaderName + " split UV");
+        }
+
+        [TestCase("lilToon", false, false)]
+        [TestCase(".poiyomi/Poiyomi Toon", true, false)]
+        [TestCase(".poiyomi/Poiyomi Toon", false, true)]
+        public void UvAtlas_UpdatesOptimizerCloneAndItsFallback(string shaderName, bool registered, bool deepCopy)
+        {
+            var fixture = CreateFixture("Opt", FindSupportedShader(shaderName));
+            var avatar = fixture.Avatar;
+            var original = GetBodyMesh(avatar);
+            original.uv = original.uv.Select(v => v * .5f + Vector2.one * .25f).ToArray();
+            original.RecalculateTangents();
+            var reference = RenderMaterial(fixture.Material, geometry: original);
+            var userKey = fixture.Protector.GetKeyBytes();
+            SetSerializedField(fixture.Protector, "repackUv", true);
+            SetSerializedField(fixture.Protector, "obfuscateAssets", true);
+            var pass = fixture.Protector.EncryptWithoutObfuscation();
+            var first = GetBodyMaterial(avatar);
+            var fallback = (Texture2D)first.mainTexture;
+            var clone = new Material(first) { renderQueue = 2007 };
+            sceneObjects.Add(clone);
+            var obf = LilToonShaders.GetObfuscation();
+            if (deepCopy)
+            {
+                // VRCFury copies the generated textures too, so neither reference survives.
+                foreach (string name in new[] { "_MainTex", obf.EncryptTexture0 })
+                {
+                    var copy = Object.Instantiate(first.GetTexture(name));
+                    TestAssetScope.CreateAsset(copy, "Opt/" + name + ".asset");
+                    clone.SetTexture(name, copy);
+                    Assert.That(clone.GetTexture(name), Is.Not.SameAs(first.GetTexture(name)));
+                }
+            }
+            avatar.GetComponentInChildren<SkinnedMeshRenderer>().sharedMaterial = clone;
+
+            pass.Run(avatar, mat => registered && mat == clone ? first : null);
+
+            var mesh = GetBodyMesh(avatar);
+            Assert.That(GetBodyMaterial(avatar), Is.SameAs(clone));
+            Assert.That(clone.renderQueue, Is.EqualTo(2007));
+            Assert.That(mesh.uv, Is.Not.EqualTo(original.uv));
+            var packed = (Texture2D)clone.mainTexture;
+            Assert.That(first.mainTexture, Is.SameAs(packed));
+            Assert.That(first.GetTexture(obf.EncryptTexture0), Is.SameAs(clone.GetTexture(obf.EncryptTexture0)));
+            Assert.That(packed.width, Is.EqualTo(fallback.width));
+            Assert.That(packed.GetRawTextureData(), Is.Not.EqualTo(fallback.GetRawTextureData()));
+            for (int i = 0; i < 16; i++)
+                clone.SetFloat(obf.GetKeyProperty(i), obf.EncodeKeyValue(i, userKey[i]));
+            AssertRenderedRgbClose(reference, RenderMaterial(clone, geometry: mesh), shaderName + " optimizer clone");
+        }
+
+        [TestCase("lilToon", TextureFormat.RGBA32)]
+        [TestCase("lilToon", TextureFormat.BC7)]
+        [TestCase(".poiyomi/Poiyomi Toon", TextureFormat.RGBA32)]
+        [TestCase(".poiyomi/Old Versions/10.0/Poiyomi Toon", TextureFormat.RGBA32)]
+        public void UvAtlas_RendersRepackedMeshAndTexture(string shaderName, TextureFormat format)
+        {
+            // Thry includes the full shader name in the locked shader path, which can exceed MAX_PATH.
+            var fixture = CreateFixture("UV", FindSupportedShader(shaderName), format);
+            Mesh original = GetBodyMesh(fixture.Avatar);
+            original.uv = original.uv.Select(v => v * .5f + Vector2.one * .25f).ToArray();
+            original.RecalculateTangents();
+            var reference = RenderMaterial(fixture.Material, geometry: original);
+            Assert.That(reference.Any(c => c.r != reference[0].r || c.g != reference[0].g), Is.True);
+            SetSerializedField(fixture.Protector, "repackUv", true);
+            var avatar = fixture.Protector.Encrypt(false);
+            sceneObjects.Add(avatar);
+            var material = GetBodyMaterial(avatar);
+            var mesh = GetBodyMesh(avatar);
+            Assert.That(mesh.uv, Is.Not.EqualTo(original.uv));
+            ApplyUserKey(material, fixture.Protector);
+            AssertRenderedRgbClose(reference, RenderMaterial(material, geometry: mesh), "UV atlas " + format);
+        }
+
         [Test]
         public void LilToonEncryptedMaterial_RendersLikeOriginal()
         {
@@ -532,7 +664,7 @@ namespace Shell.Protector.Tests.Integration
             material.SetInteger(obf.PasswordHash, unchecked((int)passwordHash));
         }
 
-        internal static Color32[] RenderMaterial(Material material, Mesh secretMesh = null)
+        internal static Color32[] RenderMaterial(Material material, Mesh secretMesh = null, Mesh geometry = null)
         {
             GameObject subject = null;
             Mesh quadCopy = null;
@@ -556,6 +688,7 @@ namespace Shell.Protector.Tests.Integration
                 subject.transform.position = Vector3.zero;
                 subject.transform.localScale = new Vector3(1.1f, 1.1f, 1f);
                 Object.DestroyImmediate(subject.GetComponent<Collider>());
+                if (geometry != null) subject.GetComponent<MeshFilter>().sharedMesh = geometry;
                 if (secretMesh != null)
                 {
                     uint meshSecret = MeshSecretBinder.ReadFromMesh(secretMesh);

@@ -459,6 +459,7 @@ namespace Shell.Protector
 
             if (!Result.encryptedMaterials.ContainsKey(mat))
                 Result.encryptedMaterials.Add(mat, newMat);
+            if (settings.RepackUv) Result.atlasSecrets[newMat] = secrets;
             Result.encryptedEmissionMaps.UnionWith(EmissionEncryption.EncryptedMaps(source, emissionMask));
         }
     }

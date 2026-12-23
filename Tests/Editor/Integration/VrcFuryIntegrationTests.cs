@@ -4,13 +4,11 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Text.RegularExpressions;
 using nadena.dev.ndmf;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEngine;
-using UnityEngine.TestTools;
 using VRC.SDK3.Avatars.Components;
 using VRC.SDKBase;
 using Object = UnityEngine.Object;
@@ -78,6 +76,80 @@ namespace Shell.Protector.Tests.Integration
             Assert.That(swapped.Any(m => IsEncryptedMaterialFor(m, fixture.SwapMaterial.name)), Is.True, "AAO-optimized FX must still swap to the encrypted material. Found: " + diag);
             Assert.That(swapped.Any(m => UsesTexture(m, fixture.SwapMaterial.mainTexture)), Is.False, "Original texture must not leak into FX swaps.");
             Assert.That(MeshSecretBinder.ReadFromMesh(fixture.Body.sharedMesh), Is.Not.EqualTo(0u));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void UvAtlas_AfterVrcFuryAndAaoPreservesAnimatedSplitMeshAndSwap(bool native)
+        {
+            // At minification the encrypted shader and the original sampler can select different mips.
+            // Compare against the same encrypted build without splits to isolate errors at the cuts.
+            Color32[] control = native ? null : BuildSplitAvatar("VfBase", false, false, null);
+            BuildSplitAvatar("VfUv", true, native, control);
+        }
+
+        Color32[] BuildSplitAvatar(string folder, bool repack, bool native, Color32[] control)
+        {
+            AssumeVrcFuryInstalled();
+            var tao = FindType("Anatawa12.AvatarOptimizer.TraceAndOptimize");
+            Assume.That(tao, Is.Not.Null, "Avatar Optimizer isn't installed.");
+
+            var fixture = CreateFixture(folder);
+            fixture.Avatar.AddComponent(tao);
+            var mesh = fixture.Body.sharedMesh;
+            Unit.UvAtlasSplitTests.MakeStrip(mesh);
+            mesh.uv = mesh.uv.Select(v => native ? new Vector2(.25f + .25f * v.x, v.y)
+                : v * .5f + Vector2.one * .25f).ToArray();
+            int count = mesh.vertexCount;
+            mesh.bindposes = new[] { Matrix4x4.identity };
+            mesh.boneWeights = Enumerable.Repeat(new BoneWeight { weight0 = 1 }, count).ToArray();
+            fixture.Body.bones = new[] { fixture.Avatar.transform };
+            fixture.Body.rootBone = fixture.Avatar.transform;
+            mesh.AddBlendShapeFrame("Smile", 100, mesh.vertices.Select(v => Vector3.up * v.x * .04f).ToArray(), null, null);
+            EditorUtility.SetDirty(mesh);
+
+            // AAO can legitimately freeze a shape that no clip animates.
+            var smile = new AnimationClip();
+            smile.SetCurve("Body", typeof(SkinnedMeshRenderer), "blendShape.Smile", AnimationCurve.Linear(0, 0, 1, 100));
+            TestAssetScope.CreateAsset(smile, folder + "/Smile.anim");
+            Pipeline.GetFx(fixture.Avatar).layers[0].stateMachine.AddState("Smile").motion = smile;
+            var texture = SupportedShaderRenderingTests.CreateSrgbPatternTexture(512, 512, true);
+            TestAssetScope.CreateAsset(texture, folder + "/Shared.asset");
+            fixture.BodyMaterial.mainTexture = fixture.SwapMaterial.mainTexture = texture;
+            EditorUtility.SetDirty(fixture.BodyMaterial);
+            EditorUtility.SetDirty(fixture.SwapMaterial);
+            AssetDatabase.SaveAssets();
+            AddVrcFuryMaterialToggle(fixture.Avatar, "SwapBody", fixture.Body, 0, fixture.SwapMaterial, defaultOn: false);
+            SetSerializedField(fixture.Protector, "repackUv", repack);
+            SetSerializedField(fixture.Protector, "encryptVertices", true);
+            SetSerializedField(fixture.Protector, "filter", (int)ShellProtectorTextureFilter.Bilinear);
+            var reference = native ? SupportedShaderRenderingTests.RenderMaterial(fixture.BodyMaterial, geometry: mesh) : control;
+            var key = fixture.Protector.GetKeyBytes();
+
+            Assert.IsTrue(RunPreprocessAvatar(fixture.Avatar));
+
+            var split = fixture.Body.sharedMesh;
+            if (repack) Assert.That(split.vertexCount, Is.InRange(count + 1, count + count * 15 / 100));
+            else Assert.That(split.vertexCount, Is.EqualTo(count));
+            Assert.That(split.uv7.Length, Is.EqualTo(split.vertexCount));
+            Assert.That(split.blendShapeCount, Is.EqualTo(1));
+            Assert.That(MeshSecretBinder.ReadFromMesh(split), Is.Not.EqualTo(0u));
+            var fx = Pipeline.GetFx(fixture.Avatar);
+            var swap = CollectAnimatedMaterials(fx, "Body").First(m => IsEncryptedMaterialFor(m, fixture.SwapMaterial.name));
+            var resting = fixture.Body.sharedMaterial;
+            Assert.AreSame(resting.mainTexture, swap.mainTexture);
+            var obf = LilToonShaders.GetObfuscation();
+            foreach (var material in new[] { resting, swap })
+            {
+                var probe = new Material(material);
+                sceneObjects.Add(probe);
+                for (int i = 0; i < 16; i++)
+                    probe.SetFloat(obf.GetKeyProperty(i), obf.EncodeKeyValue(i, key[i]));
+                var actual = SupportedShaderRenderingTests.RenderMaterial(probe, geometry: split);
+                if (reference == null) reference = actual;
+                else SupportedShaderRenderingTests.AssertRenderedRgbClose(reference, actual, material.name);
+            }
+            return reference;
         }
 
         [Test]
@@ -206,8 +278,9 @@ namespace Shell.Protector.Tests.Integration
 
         static bool RunPreprocessAvatar(GameObject avatar)
         {
-            if (FindType("Thry.ThryEditor.UploadCallbacks.VRCAutoAnchor") != null)
-                LogAssert.Expect(LogType.Error, new Regex("Auto Anchor Setter"));
+            // This non-humanoid fixture has no head bone for Thry's optional anchor setter.
+            foreach (var renderer in avatar.GetComponentsInChildren<Renderer>(true))
+                renderer.probeAnchor = avatar.transform;
             Type callbacks = FindType("VRC.SDKBase.Editor.BuildPipeline.VRCBuildPipelineCallbacks");
             Assert.That(callbacks, Is.Not.Null, "VRCBuildPipelineCallbacks not found.");
             MethodInfo method = callbacks.GetMethod("OnPreprocessAvatar", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(GameObject) }, null);

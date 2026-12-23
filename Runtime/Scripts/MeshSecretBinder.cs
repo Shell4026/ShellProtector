@@ -219,7 +219,7 @@ namespace Shell.Protector
             return result;
         }
 
-        static HashSet<AnimationClip> CollectAvatarClips(GameObject avatar)
+        internal static HashSet<AnimationClip> CollectAvatarClips(GameObject avatar)
         {
             var clips = new HashSet<AnimationClip>();
             var controllers = new HashSet<AnimatorController>();

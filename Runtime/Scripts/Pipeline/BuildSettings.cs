@@ -32,6 +32,7 @@ namespace Shell.Protector
         // per-build secret its key is the same on every upload with the same password, so its keystream repeats.
         public bool BindMeshSecret { get => bindMeshSecret || EncryptVertices; set => bindMeshSecret = value; }
         bool bindMeshSecret = true;
+        public bool RepackUv { get; set; }
         // Move and turn the vertices of meshes drawn only with encrypted materials (VertexEncryption).
         public bool EncryptVertices { get; set; }
         // 0.05 to 1, see VertexEncryption.MaxDisplacement.
