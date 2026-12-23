@@ -14,6 +14,7 @@ namespace Shell.Protector
         sealed class AtlasGroup
         {
             public readonly HashSet<Material> materials = new HashSet<Material>();
+            public readonly Dictionary<Material, HashSet<Mesh>> meshesBySource = new Dictionary<Material, HashSet<Mesh>>();
             public readonly Dictionary<Renderer, List<int>> submeshes = new Dictionary<Renderer, List<int>>();
             public bool blocked;
         }
@@ -120,8 +121,12 @@ namespace Shell.Protector
                         }
                         if (!groups.TryGetValue(main, out var group)) groups[main] = group = new AtlasGroup();
                         group.materials.Add(mat);
+                        var source = sources[mat];
+                        if (!group.meshesBySource.TryGetValue(source, out var meshes))
+                            group.meshesBySource[source] = meshes = new HashSet<Mesh>();
+                        meshes.Add(mesh);
                         // The generated .mat should preview the same atlas as the final optimizer copy.
-                        group.materials.Add(Result.encryptedMaterials[sources[mat]]);
+                        group.materials.Add(Result.encryptedMaterials[source]);
                         users.Add(group);
                     }
                     if (incompatible || users.Count != 1 || count == 0 || animated.Contains(renderer.gameObject) ||
@@ -210,7 +215,8 @@ namespace Shell.Protector
                 if (Moving(source, "_MainTexPan") || Moving(source, "_MainTex_ScrollRotate") ||
                     Moving(target, "_MainTexPan") || Moving(target, "_MainTex_ScrollRotate"))
                     return SkipAtlas(main, "main texture scroll or rotation on " + source.name);
-                if (!CollectAtlasMaps(source, target, maps, names)) return SkipAtlas(main, "unsupported UV settings or map on " + source.name);
+                if (!CollectAtlasMaps(source, target, maps, names, group.meshesBySource[source]))
+                    return SkipAtlas(main, "incompatible UV channels, settings or map on " + source.name);
                 properties[target] = names;
             }
             foreach (var map in maps)
@@ -321,12 +327,22 @@ namespace Shell.Protector
                 mat.GetTextureOffset(name) != Vector2.zero;
         }
 
-        bool CollectAtlasMaps(Material source, Material target, HashSet<Texture2D> maps, List<string> names)
+        static bool TransformedPoiUv(Material mat, int channel)
+        {
+            string tiling = "_UVSettingsTiling" + channel;
+            return mat.HasProperty(tiling) && (Vector2)mat.GetVector(tiling) != Vector2.one ||
+                Moving(mat, "_UVSettingsOffset" + channel) || Moving(mat, "_UVSettingsPan" + channel) ||
+                Enabled(mat, "_UVSettingsAngle" + channel) || Enabled(mat, "_UVSettingsRotate" + channel);
+        }
+
+        bool CollectAtlasMaps(Material source, Material target, HashSet<Texture2D> maps, List<string> names,
+            ICollection<Mesh> meshes)
         {
             if (!CanMoveUv0(source) || !CanMoveUv0(target)) return false;
             int mask = AtlasEmissionMask(source);
             bool poiyomi = shaderManager.IsPoiyomi(source.shader);
             bool locked = poiyomi && shaderManager.IsLockPoiyomi(target);
+            if (poiyomi && (TransformedPoiUv(source, 0) || TransformedPoiUv(target, 0))) return false;
             var emission = poiyomi ? EmissionEncryption.PoiyomiMaps : EmissionEncryption.LilToonMaps;
             foreach (string name in source.GetTexturePropertyNames())
             {
@@ -349,12 +365,26 @@ namespace Shell.Protector
                 // Locked Poiyomi bakes the selector and can reset its property to zero.
                 if (target.HasProperty(selector) && target.GetFloat(selector) != mode &&
                     !(locked && !Enabled(target, selector))) return false;
-                if (mode != 0)
+                if (mode == 1 || mode == 2 || mode == 3)
+                {
+                    // Unity binds UV0 for missing TEXCOORDs. An optimizer can remove UV1 even
+                    // when a locked Poiyomi shader still samples its face SDF through TEXCOORD1.
+                    int channel = (int)mode;
+                    int present = meshes.Count(m => m.HasVertexAttribute(VertexAttribute.TexCoord0 + channel));
+                    if (present == meshes.Count) continue;
+                    if (present != 0) return false;
+                    if (poiyomi && (TransformedPoiUv(source, channel) || TransformedPoiUv(target, channel))) return false;
+                }
+                else if (mode != 0)
                 {
                     // Polar and distorted UVs are calculated from UV0.
                     if (DerivedFromUv0(mode)) return false;
                     continue;
                 }
+                // Legacy SDF lighting mirrors U for one light direction. A translated tile
+                // cannot supply both sides. Forced coarse LODs can also sample beyond the guard.
+                if (poiyomi && name == "_SDFShadingTexture" && AtlasValue(source, "_LightingMode") == 8) return false;
+                if (poiyomi && name == "_LightDataSDFMap" && Enabled(source, "_LightDataSDFMapLOD")) return false;
                 // A live RenderTexture or a new map added by an optimizer has no static pixels to repack here.
                 if (!(texture is Texture2D map)) return false;
                 if (TransformedMap(source, name, slot) || target.HasProperty(name) && TransformedMap(target, name, slot)) return false;

@@ -116,10 +116,15 @@ namespace Shell.Protector.Tests.Integration
             var pipeline = new Pipeline(null, new BuildSettings());
             var collect = typeof(Pipeline).GetMethod("CollectAtlasMaps", BindingFlags.Instance | BindingFlags.NonPublic);
             var names = new List<string>();
+            var mesh = TestAssetScope.CreateBlendShapeQuadMesh();
+            mesh.uv2 = mesh.uv;
+            mesh.uv3 = mesh.uv;
+            sceneObjects.Add(mesh);
+            var meshes = new List<Mesh> { mesh };
             bool CanPack()
             {
                 names.Clear();
-                return (bool)collect.Invoke(pipeline, new object[] { source, target, new HashSet<Texture2D>(), names });
+                return (bool)collect.Invoke(pipeline, new object[] { source, target, new HashSet<Texture2D>(), names, meshes });
             }
             void Set(string property, float value)
             {
@@ -145,6 +150,17 @@ namespace Shell.Protector.Tests.Integration
             Set(mode, 1);
             Assert.That(CanPack(), Is.True, "Independent UV1");
             Assert.That(names, Does.Not.Contain(map));
+            var missing = TestAssetScope.CreateBlendShapeQuadMesh();
+            sceneObjects.Add(missing);
+            meshes.Add(missing);
+            Assert.That(CanPack(), Is.False, "A shared material cannot use independent UV1 and fallback UV0 together");
+            meshes.Remove(mesh);
+            Assert.That(CanPack(), Is.False, "RenderTexture on missing UV1 follows UV0");
+            source.SetTexture(map, normal);
+            target.SetTexture(map, normal);
+            Assert.That(CanPack(), Is.True);
+            Assert.That(names, Does.Contain(map));
+            meshes[0] = mesh;
             target.SetFloat(mode, 0);
             Assert.That(CanPack(), Is.False, "Optimizer switched UV1 to UV0");
             Set(mode, 1);
@@ -205,6 +221,67 @@ namespace Shell.Protector.Tests.Integration
                 Assert.That(CanPack(), Is.False, "UV0 point-to-point dissolve");
                 Set("_DissolveP2PUV", 1);
                 Assert.That(CanPack(), Is.True, "UV1 point-to-point dissolve");
+            }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void UvAtlas_PoiyomiFaceSdfFollowsTheFinalMesh(bool hasUv1)
+        {
+            var fixture = CreateFixture("Sdf", FindSupportedShader(".poiyomi/Poiyomi Toon"));
+            var original = GetBodyMesh(fixture.Avatar);
+            Unit.UvAtlasSplitTests.MakeStrip(original);
+            original.uv = original.uv.Select(v => v * .5f + Vector2.one * .25f).ToArray();
+            if (hasUv1) original.uv2 = original.uv.Select(v => new Vector2(1 - v.x, v.y)).ToArray();
+            EditorUtility.SetDirty(original);
+
+            var source = fixture.Material;
+            var main = (Texture2D)source.mainTexture;
+            main.SetPixels32(Enumerable.Repeat(new Color32(255, 255, 255, 255), TextureSize * TextureSize).ToArray());
+            main.Apply();
+            EditorUtility.SetDirty(main);
+            var sdf = new Texture2D(TextureSize, TextureSize, TextureFormat.RGBA32, true, true);
+            sdf.SetPixels32(Enumerable.Range(0, TextureSize * TextureSize).Select(i =>
+            {
+                byte r = (byte)(2 * (i % TextureSize));
+                return new Color32(r, (byte)(255 - r), 0, 255);
+            }).ToArray());
+            sdf.Apply();
+            TestAssetScope.CreateAsset(sdf, "Sdf/Mask.asset");
+            const string slot = "_LightDataSDFMap";
+            source.SetTexture(slot, sdf);
+            source.EnableKeyword("PROP_LIGHTDATASDFMAP");
+            source.SetFloat(slot + "UV", 1);
+            source.SetFloat("_LightingMapMode", 4);
+            source.SetFloat("_LightingMode", 1);
+            source.EnableKeyword("_LIGHTINGMODE_MULTILAYER_MATH");
+            source.SetColor("_ShadowColor", Color.black);
+            source.SetFloat("_LightingDirectionMode", 2);
+            source.SetVector("_LightngForcedDirection", new Vector4(1, 0, 0, 0));
+            EditorUtility.SetDirty(source);
+            AssetDatabase.SaveAssets();
+
+            var reference = RenderMaterial(source, geometry: original);
+            SetSerializedField(fixture.Protector, "repackUv", true);
+            var avatar = fixture.Protector.Encrypt(false);
+            sceneObjects.Add(avatar);
+            var mesh = GetBodyMesh(avatar);
+            var material = GetBodyMaterial(avatar);
+            Assert.That(mesh.uv, Is.Not.EqualTo(original.uv));
+            Assert.AreEqual(hasUv1, mesh.HasVertexAttribute(VertexAttribute.TexCoord1));
+            var packed = material.GetTexture(slot);
+            Assert.That(packed, Is.Not.Null);
+            Assert.AreEqual(hasUv1, packed == source.GetTexture(slot));
+            ApplyUserKey(material, fixture.Protector);
+            var result = RenderMaterial(material, geometry: mesh);
+            AssertRenderedRgbClose(reference, result, "Poiyomi face SDF");
+            if (!hasUv1)
+            {
+                // Reproduce the previous mismatch, so a disabled SDF cannot pass the comparison.
+                var probe = new Material(material);
+                sceneObjects.Add(probe);
+                probe.SetTexture(slot, source.GetTexture(slot));
+                Assert.Greater(CalculateAverageRgbDifference(result, RenderMaterial(probe, geometry: mesh)), 1.0);
             }
         }
 
