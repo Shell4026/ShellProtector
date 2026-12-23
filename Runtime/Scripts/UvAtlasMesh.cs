@@ -154,7 +154,7 @@ namespace Shell.Protector
                 }
             }
             result.bindposes = source.bindposes;
-            if (source.HasVertexAttribute(VertexAttribute.BlendWeight)) CopyWeights(result);
+            CopyWeights(result);
             result.subMeshCount = source.subMeshCount;
             for (int slot = 0; slot < source.subMeshCount; slot++)
             {
@@ -179,8 +179,10 @@ namespace Shell.Protector
         // Mesh.boneWeights would truncate imported vertices with more than four influences.
         void CopyWeights(Mesh result)
         {
-            var counts = source.GetBonesPerVertex();
+            // With one influence per vertex Unity can store only BlendIndices and imply a weight of 1.
             var weights = source.GetAllBoneWeights();
+            if (weights.Length == 0) return;
+            var counts = source.GetBonesPerVertex();
             var offsets = new int[counts.Length + 1];
             for (int i = 0; i < counts.Length; i++) offsets[i + 1] = offsets[i] + counts[i];
             int total = weights.Length;

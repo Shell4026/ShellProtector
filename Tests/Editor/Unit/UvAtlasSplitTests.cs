@@ -4,6 +4,7 @@ using System.Linq;
 using NUnit.Framework;
 using Unity.Collections;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Object = UnityEngine.Object;
 
 namespace Shell.Protector.Tests.Unit
@@ -165,17 +166,30 @@ namespace Shell.Protector.Tests.Unit
             }
         }
 
-        [Test]
-        public void PosedSplitSeamMatchesOriginalSkinningAndBlendedFrames()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void PosedSplitSeamMatchesOriginalSkinningAndBlendedFrames(bool singleInfluence)
         {
             var mesh = Track(new Mesh());
             MakeStrip(mesh);
             var original = mesh.vertices;
             mesh.bindposes = new[] { Matrix4x4.identity, Matrix4x4.identity };
-            mesh.boneWeights = original.Select(p => new BoneWeight
+            if (singleInfluence)
             {
-                boneIndex0 = 0, boneIndex1 = 1, weight0 = .75f + p.y * .4f, weight1 = .25f - p.y * .4f
-            }).ToArray();
+                using var counts = new NativeArray<byte>(Enumerable.Repeat((byte)1, original.Length).ToArray(), Allocator.Temp);
+                using var weights = new NativeArray<BoneWeight1>(original.Select(p =>
+                    new BoneWeight1 { boneIndex = p.x < 0 ? 1 : 0, weight = 1 }).ToArray(), Allocator.Temp);
+                mesh.SetBoneWeights(counts, weights);
+                Assert.IsTrue(mesh.HasVertexAttribute(VertexAttribute.BlendIndices));
+                Assert.IsFalse(mesh.HasVertexAttribute(VertexAttribute.BlendWeight));
+            }
+            else
+            {
+                mesh.boneWeights = original.Select(p => new BoneWeight
+                {
+                    boneIndex0 = 0, boneIndex1 = 1, weight0 = .75f + p.y * .4f, weight1 = .25f - p.y * .4f
+                }).ToArray();
+            }
             foreach (int weight in new[] { 35, 100 })
             {
                 var delta = original.Select(p => Vector3.forward * (weight * .003f * (p.x + .75f))).ToArray();
@@ -186,6 +200,8 @@ namespace Shell.Protector.Tests.Unit
             Assert.IsTrue(atlas.Add(plan) && atlas.Pack());
             var split = Track(plan.CreateMesh());
             Assert.Greater(split.vertexCount, original.Length);
+            Assert.AreEqual(split.vertexCount, split.GetBonesPerVertex().Length);
+            Assert.AreEqual(split.vertexCount * (singleInfluence ? 1 : 2), split.GetAllBoneWeights().Length);
 
             var root = Track(new GameObject("Skin"));
             var bone = new GameObject("Jaw").transform;
