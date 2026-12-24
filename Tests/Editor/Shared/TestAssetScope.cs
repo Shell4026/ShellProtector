@@ -14,12 +14,13 @@ namespace Shell.Protector.Tests
 
         public static readonly string SaltFile = Path.Combine(Path.GetTempPath(), "ShellProtectorTests", "salts.txt");
 
-        public static void Reset()
+        public static void Reset(bool resetDefaultOutput = true)
         {
             // Builds record their salt for the OSC app; keep test salts out of the user's real file
             SaltRegistry.FileOverride = SaltFile;
             DeleteGeneratedRoot();
-            DeleteDefaultGeneratedRoot();
+            if (resetDefaultOutput)
+                DeleteDefaultGeneratedRoot();
             EnsureFolder(GeneratedRoot);
         }
 

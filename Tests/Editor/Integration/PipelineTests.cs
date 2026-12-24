@@ -21,7 +21,7 @@ namespace Shell.Protector.Tests.Integration
         [SetUp]
         public void SetUp()
         {
-            TestAssetScope.Reset();
+            TestAssetScope.Reset(resetDefaultOutput: false);
         }
 
         [TearDown]
@@ -29,7 +29,6 @@ namespace Shell.Protector.Tests.Integration
         {
             TestAssetScope.DestroyObjects(sceneObjects);
             TestAssetScope.DeleteGeneratedRoot();
-            TestAssetScope.DeleteDefaultGeneratedRoot();
             SaltRegistry.FileOverride = null;
         }
 
@@ -38,6 +37,9 @@ namespace Shell.Protector.Tests.Integration
         {
             Fixture fixture = CreateFixture("Manual");
             UserKey key = fixture.Protector.GetUserKey();
+            AnimatorController originalFx = Pipeline.GetFx(fixture.Avatar);
+            Animator root = fixture.Avatar.AddComponent<Animator>();
+            root.runtimeAnimatorController = originalFx;
 
             GameObject encryptedAvatar = fixture.Protector.Encrypt(false);
             sceneObjects.Add(encryptedAvatar);
@@ -46,6 +48,8 @@ namespace Shell.Protector.Tests.Integration
             Assert.That(encryptedAvatar, Is.Not.SameAs(fixture.Avatar));
             Assert.That(encryptedAvatar.name, Does.Contain("_encrypted"));
             Assert.That(fixture.Avatar.activeSelf, Is.False);
+            Assert.That(root.runtimeAnimatorController, Is.SameAs(originalFx));
+            Assert.That(encryptedAvatar.GetComponent<Animator>().runtimeAnimatorController, Is.Null);
             Assert.That(encryptedAvatar.GetComponentInChildren<ShellProtector>(true), Is.Null);
             Assert.That(encryptedAvatar.GetComponentInChildren<ShellProtectorTester>(true), Is.Not.Null);
 
@@ -168,6 +172,31 @@ namespace Shell.Protector.Tests.Integration
             Assert.That(fixture.Avatar.GetComponentInChildren<ShellProtector>(true), Is.Not.Null);
             Assert.That(state.motion, Is.SameAs(clip));
             Assert.That(AnimationUtility.GetCurveBindings(clip).Single().propertyName, Is.EqualTo("blendShape.Smile"));
+        }
+
+        [Test]
+        public void NdmfEncrypt_ClearsOnlyTheRootControllerEvenIfRestoredBeforeTheDeferredPass()
+        {
+            Fixture fixture = CreateFixture("RootController");
+            GameObject avatar = fixture.Avatar;
+            Animator root = avatar.AddComponent<Animator>();
+            var child = new GameObject("Accessory");
+            child.transform.SetParent(avatar.transform, false);
+            Animator nested = child.AddComponent<Animator>();
+            AnimatorController fx = Pipeline.GetFx(avatar);
+            root.runtimeAnimatorController = fx;
+            nested.runtimeAnimatorController = fx;
+
+            DeferredPass deferred = fixture.Protector.EncryptWithoutObfuscation();
+
+            Assert.That(root.runtimeAnimatorController, Is.Null);
+            root.runtimeAnimatorController = fx;
+            deferred.Run(avatar);
+
+            Assert.That(avatar.GetComponent<Animator>(), Is.SameAs(root));
+            Assert.That(root.runtimeAnimatorController, Is.Null);
+            Assert.That(nested.runtimeAnimatorController, Is.SameAs(fx));
+            Assert.That(Pipeline.GetFx(avatar), Is.SameAs(fx));
         }
 
         [Test]
@@ -1142,14 +1171,23 @@ namespace Shell.Protector.Tests.Integration
         [Test]
         public void DefaultAssetDir_UsesGeneratedRootAndFolderGuids()
         {
-            Fixture fixture = CreateFixture("Default", null);
+            if (AssetDatabase.IsValidFolder(TestAssetScope.DefaultGeneratedRoot))
+                Assert.Ignore("The default output folder already contains project assets.");
+            try
+            {
+                Fixture fixture = CreateFixture("Default", null);
 
-            GameObject encryptedAvatar = fixture.Protector.Encrypt(false);
-            sceneObjects.Add(encryptedAvatar);
+                GameObject encryptedAvatar = fixture.Protector.Encrypt(false);
+                sceneObjects.Add(encryptedAvatar);
 
-            string avatarName = encryptedAvatar.name.Replace("_encrypted", "");
-            AssertGeneratedPaths(encryptedAvatar, fixture.Material, TestAssetScope.DefaultGeneratedRoot);
-            AssertOutputFoldersHaveGuids(TestAssetScope.DefaultGeneratedRoot, avatarName);
+                string avatarName = encryptedAvatar.name.Replace("_encrypted", "");
+                AssertGeneratedPaths(encryptedAvatar, fixture.Material, TestAssetScope.DefaultGeneratedRoot);
+                AssertOutputFoldersHaveGuids(TestAssetScope.DefaultGeneratedRoot, avatarName);
+            }
+            finally
+            {
+                TestAssetScope.DeleteDefaultGeneratedRoot();
+            }
         }
 
         [Test]

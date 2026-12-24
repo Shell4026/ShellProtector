@@ -203,8 +203,7 @@ namespace Shell.Protector
             return renamed;
         }
 
-        // Modular Avatar cloned these in Resolving. The root Animator's controller is left alone: VRChat doesn't play it,
-        // and nothing clones it, so it is usually the user's own asset.
+        // Modular Avatar cloned the playable layers in Resolving.
         static List<AnimatorController> Controllers(VRCAvatarDescriptor descriptor)
         {
             var controllers = new List<AnimatorController>();

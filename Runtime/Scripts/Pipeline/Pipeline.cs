@@ -132,6 +132,7 @@ namespace Shell.Protector
                 Avatar = DuplicateAvatar(source);
                 Debug.Log("Duplicate avatar success.");
             }
+            ClearRootController(Avatar);
 
             // The fixed key bytes are stored in the encrypted materials, so nobody has to remember them and each build picks new ones.
             Result.keyBytes = KeyGenerator.MakeKeyBytes(KeyGenerator.GenerateRandomString(16 - settings.KeySize), settings.UserKey.GetKeyBytes());
@@ -175,6 +176,13 @@ namespace Shell.Protector
 
             Debug.LogWarning("[ShellProtector] Previously encrypted files use an older format and are being deleted.");
             OutputPaths.DeleteGenerated(settings.AssetDir);
+        }
+
+        // Keep the Animator for humanoid bones. A controller here makes VRCFury attach a second, unobfuscated FX graph.
+        static void ClearRootController(GameObject avatar)
+        {
+            if (avatar.TryGetComponent<Animator>(out var animator) && animator.runtimeAnimatorController != null)
+                animator.runtimeAnimatorController = null;
         }
 
         static GameObject DuplicateAvatar(GameObject avatar)
