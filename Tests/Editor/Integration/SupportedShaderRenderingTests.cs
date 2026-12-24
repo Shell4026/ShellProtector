@@ -267,7 +267,7 @@ namespace Shell.Protector.Tests.Integration
             sceneObjects.Add(avatar);
             var mesh = GetBodyMesh(avatar);
             var material = GetBodyMaterial(avatar);
-            Assert.That(mesh.uv, Is.Not.EqualTo(original.uv));
+            AssertRepackedUvs(original, mesh);
             Assert.AreEqual(hasUv1, mesh.HasVertexAttribute(VertexAttribute.TexCoord1));
             var packed = material.GetTexture(slot);
             Assert.That(packed, Is.Not.Null);
@@ -332,7 +332,7 @@ namespace Shell.Protector.Tests.Integration
             var mesh = GetBodyMesh(avatar);
             Assert.That(GetBodyMaterial(avatar), Is.SameAs(clone));
             Assert.That(clone.renderQueue, Is.EqualTo(2007));
-            Assert.That(mesh.uv, Is.Not.EqualTo(original.uv));
+            AssertRepackedUvs(original, mesh);
             var packed = (Texture2D)clone.mainTexture;
             Assert.That(first.mainTexture, Is.SameAs(packed));
             if (shaderName.Contains("lilToon"))
@@ -374,7 +374,7 @@ namespace Shell.Protector.Tests.Integration
             sceneObjects.Add(avatar);
             var material = GetBodyMaterial(avatar);
             var mesh = GetBodyMesh(avatar);
-            Assert.That(mesh.uv, Is.Not.EqualTo(original.uv));
+            AssertRepackedUvs(original, mesh);
             ApplyUserKey(material, fixture.Protector);
             AssertRenderedRgbClose(reference, RenderMaterial(material, geometry: mesh), "UV atlas " + format);
         }
@@ -755,6 +755,14 @@ namespace Shell.Protector.Tests.Integration
             Assert.That(renderer, Is.Not.Null);
             Assert.That(renderer.sharedMaterial, Is.Not.Null);
             return renderer.sharedMaterial;
+        }
+
+        static void AssertRepackedUvs(Mesh original, Mesh mesh)
+        {
+            // A changed vertex order alone would also change mesh.uv.
+            var before = original.uv;
+            var after = mesh.uv;
+            CollectionAssert.AreNotEqual(original.triangles.Select(i => before[i]), mesh.triangles.Select(i => after[i]));
         }
 
         private static Mesh GetBodyMesh(GameObject avatar)

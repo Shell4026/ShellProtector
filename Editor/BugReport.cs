@@ -315,6 +315,7 @@ namespace Shell.Protector
             report.AppendLine("Unlit safety fallback: " + settings.TurnOnAllSafetyFallback);
             report.AppendLine("Material obfuscation: " + settings.ObfuscateMaterials);
             report.AppendLine("Mesh secret: " + settings.BindMeshSecret);
+            report.AppendLine("Vertex reordering: " + settings.ReorderVertices);
             report.AppendLine("Vertex encryption: " + (settings.EncryptVertices ? "on (strength " + settings.VertexStrength.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + ")" : "off"));
             report.AppendLine("Preserve MMD blendshapes: " + settings.PreserveMMD);
             report.AppendLine("Split blendshapes: " + settings.SplitBlendShapes);

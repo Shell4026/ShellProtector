@@ -34,6 +34,7 @@ namespace Shell.Protector
         public bool BindMeshSecret { get => bindMeshSecret || EncryptVertices; set => bindMeshSecret = value; }
         bool bindMeshSecret = true;
         public bool RepackUv { get; set; }
+        public bool ReorderVertices { get; set; }
         // Move and turn the vertices of meshes drawn only with encrypted materials (VertexEncryption).
         public bool EncryptVertices { get; set; }
         // 0.05 to 1, see VertexEncryption.MaxDisplacement.

@@ -128,6 +128,7 @@ namespace Shell.Protector
         // Binds texture decryption to a per-build 32-bit secret stored in mesh UV7 (MeshSecretBinder).
         [SerializeField] bool bindMeshSecret = true;
         [SerializeField] bool repackUv = true;
+        [SerializeField] bool reorderVertices = true;
         // Moves and turns the vertices of meshes drawn only with encrypted materials (VertexEncryption).
         [SerializeField] bool encryptVertices;
         [Range(VertexEncryption.MinStrength, 1f)]
@@ -318,6 +319,7 @@ namespace Shell.Protector
                 ObfuscateMaterials = obfuscateMaterials,
                 BindMeshSecret = bindMeshSecret,
                 RepackUv = repackUv,
+                ReorderVertices = reorderVertices,
                 EncryptVertices = encryptVertices,
                 VertexStrength = vertexStrength,
                 ObfuscateHierarchy = obfuscateHierarchy,

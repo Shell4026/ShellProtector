@@ -148,10 +148,11 @@ These options hide the internal structure of your avatar so it is harder to insp
 | --- | --- | --- | --- |
 | **BlendShape obfuscation** | `Body` auto-added | Renames and shuffles facial/mesh BlendShapes. | **Preserve MMD BlendShapes** is on by default so MMD worlds keep working. |
 | **Split BlendShapes** | Off | Splits each expression into multiple BlendShapes so originals are harder to recover. | Can increase mesh size and animation data. |
+| **Reorder vertices** | On | Shuffles vertices on meshes that use encrypted materials, making it harder to transfer data by vertex index. | Skips Cloth, additional vertex streams and unreadable meshes. Turn this off for shaders that rely on vertex IDs. |
 | **Material obfuscation** | On | Hides unused Poiyomi material settings in ripped files. | Poiyomi only. Animated properties are kept intact. |
-| **Hierarchy obfuscation** | Off | Gives every GameObject a random name to hide bone and outfit hierarchy. | Turn off if a gimmick searches for objects by name. (Keeps root `Body` when **Preserve MMD BlendShapes** is on.) |
-| **Asset name obfuscation** | Off | Gives random names to materials, animations, animator layers/states, menus, and generated assets. | Original project files are untouched. In-game avatar debug menus will also show random names. |
-| **Parameter obfuscation** | Off | Renames parameters your avatar writes itself using password-based names. | OSC input parameters (such as face tracking) are kept automatically. Add parameters that external OSC apps read (haptics, leashes, etc.) to **Parameters to keep** (supports `*` suffix). |
+| **Hierarchy obfuscation** | On | Gives every GameObject a random name to hide bone and outfit hierarchy. | Turn off if a gimmick searches for objects by name. (Keeps root `Body` when **Preserve MMD BlendShapes** is on.) |
+| **Asset name obfuscation** | On | Gives random names to materials, animations, animator layers/states, menus, and generated assets. | Original project files are untouched. In-game avatar debug menus will also show random names. |
+| **Parameter obfuscation** | On | Renames parameters your avatar writes itself using password-based names. | OSC input parameters (such as face tracking) are kept automatically. Add parameters that external OSC apps read (haptics, leashes, etc.) to **Parameters to keep** (supports `*` suffix). |
 
 > **Hierarchy, asset name, and parameter obfuscation** only run on upload or Play mode with Modular Avatar (NDMF). They are not applied by the manual **Encrypt!** button.
 

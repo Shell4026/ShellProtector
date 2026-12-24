@@ -1532,6 +1532,7 @@ namespace Shell.Protector.Tests.Integration
         public void DeferredPass_BindsUv7SecretOnAnimationMaterialSwapTargetMesh()
         {
             Fixture fixture = CreateFixture("DeferredSwapTarget");
+            SetSerializedField(fixture.Protector, "reorderVertices", true);
             var extraGo = new GameObject("SwapOnly");
             extraGo.transform.SetParent(fixture.Avatar.transform, false);
             var extraRenderer = extraGo.AddComponent<SkinnedMeshRenderer>();
@@ -1559,6 +1560,7 @@ namespace Shell.Protector.Tests.Integration
 
             Assert.That(MeshSecretBinder.ReadFromMesh(extraRenderer.sharedMesh), Is.Not.EqualTo(0u),
                 "A mesh that only receives an encrypted material via animation swap must still receive the UV7 secret.");
+            Assert.That(extraRenderer.sharedMesh.triangles, Is.Not.EqualTo(extraMesh.triangles));
         }
 
         [Test]
@@ -1588,6 +1590,7 @@ namespace Shell.Protector.Tests.Integration
         public void ManualEncrypt_WithVertexEncryption_EncryptsTheMeshAndTheKeyRestoresIt(bool split)
         {
             Fixture fixture = CreateFixture("VertexManual");
+            SetSerializedField(fixture.Protector, "reorderVertices", true);
             SetSerializedField(fixture.Protector, "splitBlendShapes", split);
             SetSerializedField(fixture.Protector, "encryptVertices", true);
             // Vertex encryption turns the mesh secret on by itself.
@@ -1634,17 +1637,46 @@ namespace Shell.Protector.Tests.Integration
             uint meshSecret = MeshSecretBinder.ReadFromMesh(mesh);
             Assert.That(meshSecret, Is.Not.EqualTo(0u), "Vertex encryption needs a per-build mesh secret.");
             uint[] key = VertexEncryption.MakeKey(keyBytes, meshSecret);
+            var originalIndices = source.triangles;
+            var reorderedIndices = mesh.triangles;
+            Assert.That(reorderedIndices, Is.Not.EqualTo(originalIndices));
             foreach (float weight in new[] { 0f, 1f })
             {
-                for (int i = 0; i < original.Length; ++i)
+                for (int corner = 0; corner < originalIndices.Length; ++corner)
                 {
+                    int i = reorderedIndices[corner], src = originalIndices[corner];
                     Vector3 position = vertices[i] + weight * deltas[i];
                     Vector3 normal = normals[i] + weight * deltaNormals[i];
                     Vector4 tangent = Vector4.zero;
                     Assert.That(VertexEncryption.Decrypt(key, data[i], ref position, ref normal, ref tangent), Is.True);
-                    Assert.That((position - (original[i] + weight * originalDeltas[i])).magnitude, Is.LessThan(1e-5f), "vertex {0} at weight {1}", i, weight);
+                    Assert.That((position - (original[src] + weight * originalDeltas[src])).magnitude, Is.LessThan(1e-5f), "vertex {0} at weight {1}", i, weight);
                 }
             }
+        }
+
+        [Test]
+        public void DeferredReorder_UsesFinalMeshAndPreservesShapeWeightWithoutMeshBinding()
+        {
+            var fixture = CreateFixture("DeferredReorder");
+            SetSerializedField(fixture.Protector, "reorderVertices", true);
+            SetSerializedField(fixture.Protector, "repackUv", false);
+            SetSerializedField(fixture.Protector, "bindMeshSecret", false);
+            var renderer = fixture.Avatar.GetComponentInChildren<SkinnedMeshRenderer>();
+            var source = renderer.sharedMesh;
+            var pass = fixture.Protector.EncryptWithoutObfuscation();
+            Assert.AreSame(source, renderer.sharedMesh);
+            var patched = Object.Instantiate(source);
+            sceneObjects.Add(patched);
+            patched.vertices = source.vertices.Select(p => p * 2).ToArray();
+            renderer.sharedMesh = patched;
+            renderer.SetBlendShapeWeight(0, 42);
+            pass.Run(fixture.Avatar);
+            var result = renderer.sharedMesh;
+            Assert.AreEqual(42f, renderer.GetBlendShapeWeight(0));
+            Assert.AreEqual(0u, MeshSecretBinder.ReadFromMesh(result));
+            Assert.That(result.vertices, Is.Not.EqualTo(patched.vertices));
+            CollectionAssert.AreEqual(patched.triangles.Select(i => patched.vertices[i]), result.triangles.Select(i => result.vertices[i]));
+            CollectionAssert.AreEqual(source.triangles, patched.triangles);
         }
 
         [Test]
@@ -1852,6 +1884,8 @@ namespace Shell.Protector.Tests.Integration
             if (assetDir != null)
                 protector.AssetDir = assetDir;
             SetSerializedField(protector, "gameObjectList", new List<GameObject> { avatar });
+            // Tests comparing UVs and shape deltas by source index opt into reordering separately.
+            SetSerializedField(protector, "reorderVertices", false);
             SetSerializedField(protector, "algorithm", 1);
             SetSerializedField(protector, "filter", 0);
             SetSerializedField(protector, "fallback", 5);

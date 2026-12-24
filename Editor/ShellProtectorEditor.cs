@@ -49,6 +49,7 @@ namespace Shell.Protector
         SerializedProperty obfuscateMaterials;
         SerializedProperty bindMeshSecret;
         SerializedProperty repackUv;
+        SerializedProperty reorderVertices;
         SerializedProperty encryptVertices;
         SerializedProperty vertexStrength;
         SerializedProperty obfuscateHierarchy;
@@ -114,6 +115,7 @@ namespace Shell.Protector
             obfuscateMaterials = serializedObject.FindProperty("obfuscateMaterials");
             bindMeshSecret = serializedObject.FindProperty("bindMeshSecret");
             repackUv = serializedObject.FindProperty("repackUv");
+            reorderVertices = serializedObject.FindProperty("reorderVertices");
             encryptVertices = serializedObject.FindProperty("encryptVertices");
             vertexStrength = serializedObject.FindProperty("vertexStrength");
             obfuscateHierarchy = serializedObject.FindProperty("obfuscateHierarchy");
@@ -355,6 +357,7 @@ namespace Shell.Protector
 
             EditorGUILayout.Space(4);
             Option(repackUv, "Repack UV0 (experimental)", "Moves UV islands and their textures, including normal maps. Skips incompatible materials. Distant mipmaps may look different.");
+            Option(reorderVertices, "Reorder vertices", "Shuffles vertex indices on protected meshes at build time. Disable for shaders that depend on vertex IDs.");
             Option(encryptVertices, "Vertex encryption (experimental)", "Moves the vertices of meshes drawn only with encrypted materials and turns their normals a little. The shader puts them back with the key, so a ripped mesh keeps the distorted shape.");
             if (encryptVertices.boolValue)
             {

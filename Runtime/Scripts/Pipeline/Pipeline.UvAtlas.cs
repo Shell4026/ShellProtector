@@ -19,9 +19,6 @@ namespace Shell.Protector
             public bool blocked;
         }
 
-        static Mesh AtlasMesh(Renderer renderer) => renderer is SkinnedMeshRenderer skinned
-            ? skinned.sharedMesh : renderer.GetComponent<MeshFilter>()?.sharedMesh;
-
         static bool IsAtlasBuildMaterial(Material material)
         {
             if (!EditorUtility.IsPersistent(material)) return true;
@@ -97,7 +94,7 @@ namespace Shell.Protector
             {
                 var slots = renderer.sharedMaterials;
                 if (!slots.Any(Resolve) && !swapTargets.Contains(renderer.gameObject)) continue;
-                var mesh = AtlasMesh(renderer);
+                var mesh = RendererMesh(renderer);
                 int count = mesh != null ? mesh.subMeshCount : 0;
                 var owners = new Dictionary<int, AtlasGroup>();
                 for (int sub = 0; sub < Math.Max(count, 1); sub++)
@@ -226,7 +223,7 @@ namespace Shell.Protector
             var plans = new Dictionary<Renderer, UvAtlasMesh>();
             foreach (var pair in group.submeshes)
             {
-                var mesh = AtlasMesh(pair.Key);
+                var mesh = RendererMesh(pair.Key);
                 // Cloth constraints refer to vertex indices and cannot be extended by copying mesh attributes.
                 var plan = new UvAtlasMesh(mesh, pair.Value, pair.Key.GetComponent<Cloth>() == null);
                 if (plan.Uv.Length != mesh.vertexCount || !atlas.Add(plan)) return SkipAtlas(main, "missing or out-of-range UV0");
@@ -253,14 +250,7 @@ namespace Shell.Protector
                 foreach (var pair in staged)
                 {
                     Renderer renderer = pair.Key;
-                    if (renderer is SkinnedMeshRenderer skinned)
-                    {
-                        var weights = new float[pair.Value.blendShapeCount];
-                        for (int i = 0; i < weights.Length; i++) weights[i] = skinned.GetBlendShapeWeight(i);
-                        skinned.sharedMesh = pair.Value;
-                        for (int i = 0; i < weights.Length; i++) skinned.SetBlendShapeWeight(i, weights[i]);
-                    }
-                    else renderer.GetComponent<MeshFilter>().sharedMesh = pair.Value;
+                    AssignMesh(renderer, pair.Value);
                     if (copies.TryGetValue(renderer, out var previous)) Object.DestroyImmediate(previous);
                     copies[renderer] = pair.Value;
                     EditorUtility.SetDirty(pair.Value);

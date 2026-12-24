@@ -36,16 +36,7 @@ namespace Shell.Protector
             }
             if (settings.EnableBroadcastControl && !ParameterManager.IsOscMultiplexed(settings.SyncSize) && !request.MenuInstalled)
                 KeyBroadcastMenu.Install(Avatar, settings.UserKey, paths, writer, saveAsAsset: true, useModularAvatar: true, settings.BroadcastMenuTarget);
-            if (!request.DeferObfuscation)
-            {
-                using (timings.Measure("blendshapes"))
-                    ObfuscateBlendShapes(clone);
-                if (settings.RepackUv) RepackUv();
-                using (timings.Measure("meshsecret"))
-                    BindMeshSecrets();
-                using (timings.Measure("vertices"))
-                    EncryptVertices();
-            }
+            if (!request.DeferObfuscation) FinishMeshes();
 
             Object.DestroyImmediate(Avatar.GetComponentInChildren<ShellProtector>(true));
         }
@@ -377,14 +368,7 @@ namespace Shell.Protector
                 pipeline.ReplaceMaterialsInAnimations(true, originalOf);
                 pipeline.SyncKeyAnimations();
             }
-            using (pipeline.timings.Measure("blendshapes"))
-                pipeline.ObfuscateBlendShapes(false);
-            if (settings.RepackUv) pipeline.RepackUv(originalOf);
-            using (pipeline.timings.Measure("meshsecret"))
-                pipeline.BindMeshSecrets();
-            // After the optimizers, which would merge or rebuild the meshes, and after the mesh secret it mixes into its key.
-            using (pipeline.timings.Measure("vertices"))
-                pipeline.EncryptVertices();
+            pipeline.FinishMeshes(originalOf);
             if (settings.ObfuscateParameters)
             {
                 using (pipeline.timings.Measure("parameters"))
@@ -415,6 +399,61 @@ namespace Shell.Protector
                 AssetDatabase.SaveAssets();
             BuildValidation.Finalized(avatar);
             Debug.LogFormat("[ShellProtector] Deferred pass {0}: {1}", avatar.name, pipeline.timings);
+        }
+
+        void FinishMeshes(System.Func<Material, Material> originalOf = null)
+        {
+            using (timings.Measure("blendshapes"))
+                ObfuscateBlendShapes(request.Clone);
+            if (settings.RepackUv) RepackUv(originalOf);
+            if (settings.ReorderVertices)
+                using (timings.Measure("reorder"))
+                    ReorderVertices();
+            using (timings.Measure("meshsecret"))
+                BindMeshSecrets();
+            // Vertex encryption needs the final mesh and the secret mixed into its key.
+            using (timings.Measure("vertices"))
+                EncryptVertices();
+        }
+
+        void ReorderVertices()
+        {
+            var copies = new Dictionary<Mesh, Mesh>();
+            foreach (var obj in Result.meshes)
+            {
+                if (obj == null || !obj.transform.IsChildOf(Avatar.transform)) continue;
+                var renderer = obj.GetComponent<Renderer>();
+                if (!(renderer is SkinnedMeshRenderer || renderer is MeshRenderer)) continue;
+                // Cloth coefficients and additional streams address the original vertex indices.
+                if (obj.GetComponent<Cloth>() != null ||
+                    renderer is MeshRenderer mr && mr.additionalVertexStreams != null) continue;
+                var source = RendererMesh(renderer);
+                if (source == null || source.vertexCount < 2 || !source.isReadable) continue;
+                if (!copies.TryGetValue(source, out var mesh))
+                {
+                    mesh = VertexReorder.CreateMesh(source);
+                    if (request.Clone)
+                        writer.CreateAssetInFolder(mesh, paths.Folders.MeshGuid, paths.MeshAssetName(source));
+                    copies.Add(source, mesh);
+                }
+                AssignMesh(renderer, mesh);
+            }
+            Debug.LogFormat("[ShellProtector] Reordered vertices on {0} mesh(es).", copies.Count);
+        }
+
+        static Mesh RendererMesh(Renderer renderer) => renderer is SkinnedMeshRenderer skinned
+            ? skinned.sharedMesh : renderer.GetComponent<MeshFilter>()?.sharedMesh;
+
+        static void AssignMesh(Renderer renderer, Mesh mesh)
+        {
+            if (renderer is SkinnedMeshRenderer skinned)
+            {
+                var weights = new float[mesh.blendShapeCount];
+                for (int i = 0; i < weights.Length; i++) weights[i] = skinned.GetBlendShapeWeight(i);
+                skinned.sharedMesh = mesh;
+                for (int i = 0; i < weights.Length; i++) skinned.SetBlendShapeWeight(i, weights[i]);
+            }
+            else renderer.GetComponent<MeshFilter>().sharedMesh = mesh;
         }
 
         public void BindMeshSecrets()
