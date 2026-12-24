@@ -32,7 +32,7 @@ namespace Shell.Protector
         // The displacement at strength 1, as a fraction of the avatar's eye height.
         public const float MaxDisplacement = 0.0125f;
         public const float MinStrength = 0.05f;
-        public const float DefaultStrength = 0.3f;
+        public const float DefaultStrength = 0.2f;
         const int ExponentBias = 30;
         const int MaxExponent = 31;
         const int ChachaRounds = 6;
