@@ -225,6 +225,278 @@ namespace Shell.Protector.Tests.Integration
             Assert.That(names, Does.Not.Contain("EyeBlink"));
         }
 
+        static BlendTree FirstKeyTree(AnimatorController fx, UserKey key)
+        {
+            var layer = fx.layers.Single(l => l.name == AnimatorManager.GetKeyLayerName(key));
+            var root = (BlendTree)layer.stateMachine.states.Single().state.motion;
+            return root.children.Select(c => (BlendTree)c.motion).Single(t => t.blendParameter == ParameterManager.GetKeyName(0, key));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Validation_RepairsMissingEndpointAndNewRendererAfterLayerMerge(bool meshBinding)
+        {
+            var fixture = CreateFixture("RepairBindings");
+            var avatar = fixture.Avatar;
+            var key = fixture.Protector.GetUserKey();
+            SetSerializedField(fixture.Protector, "bindMeshSecret", meshBinding);
+            BuildValidation.Begin(avatar);
+            var deferred = fixture.Protector.EncryptWithoutObfuscation();
+            var fx = Pipeline.GetFx(avatar);
+            var tree = FirstKeyTree(fx, key);
+            var clip = (AnimationClip)tree.children[1].motion;
+            var binding = AnimationUtility.GetCurveBindings(clip).Single(b => b.path == "Body");
+            AnimationUtility.SetEditorCurve(clip, binding, null);
+            EditorUtility.SetDirty(clip);
+            AssetDatabase.SaveAssetIfDirty(clip);
+
+            var layers = fx.layers;
+            var layer = layers.Single(l => l.name == AnimatorManager.GetKeyLayerName(key));
+            layer.name = "Merged";
+            var state = layer.stateMachine.states.Single().state;
+            var parent = new BlendTree { blendType = BlendTreeType.Direct };
+            AssetDatabase.AddObjectToAsset(parent, fx);
+            parent.AddChild(state.motion);
+            state.motion = parent;
+            fx.layers = layers;
+            var body = avatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
+            var merged = new GameObject("CombinedMesh");
+            merged.transform.SetParent(avatar.transform, false);
+            merged.AddComponent<MeshFilter>().sharedMesh = body.sharedMesh;
+            var copy = new Material(body.sharedMaterial);
+            sceneObjects.Add(copy);
+            merged.AddComponent<MeshRenderer>().sharedMaterial = copy;
+
+            deferred.Run(avatar);
+
+            var repaired = (AnimationClip)tree.children[1].motion;
+            Assert.That(repaired, Is.Not.EqualTo(clip));
+            Assert.That(AnimationUtility.GetEditorCurve(clip, binding), Is.Null);
+            Assert.That(AnimationUtility.GetEditorCurve(repaired, binding), Is.Not.Null);
+            Assert.That(AnimationUtility.GetCurveBindings(repaired).Any(b =>
+                b.type == typeof(MeshRenderer) && b.path == "CombinedMesh" && b.propertyName == binding.propertyName), Is.True);
+            Assert.That(BuildValidation.Finish(avatar), Is.Null);
+        }
+
+        [Test]
+        public void Validation_RetriesWhenKeyLayerWasTemporarilyMissing()
+        {
+            var fixture = CreateFixture("RetryBindings");
+            var avatar = fixture.Avatar;
+            var key = fixture.Protector.GetUserKey();
+            BuildValidation.Begin(avatar);
+            var deferred = fixture.Protector.EncryptWithoutObfuscation();
+            var fx = Pipeline.GetFx(avatar);
+            var layers = fx.layers;
+            fx.layers = layers.Where(l => l.name != AnimatorManager.GetKeyLayerName(key)).ToArray();
+            var body = avatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
+            var late = new GameObject("Late");
+            late.transform.SetParent(avatar.transform, false);
+            var renderer = late.AddComponent<SkinnedMeshRenderer>();
+            renderer.sharedMesh = body.sharedMesh;
+            renderer.sharedMaterial = fixture.Material;
+            deferred.RunMaterialRewrites(avatar);
+            Assert.That(renderer.sharedMaterial, Is.EqualTo(body.sharedMaterial));
+            fx.layers = layers;
+            deferred.Run(avatar);
+            Assert.That(BuildValidation.Finish(avatar), Is.Null);
+        }
+
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(4)]
+        public void Validation_AcceptsObfuscatedBuild(int sync)
+        {
+            var fixture = CreateFixture("ValidBuild");
+            var avatar = fixture.Avatar;
+            fixture.Protector.SyncSize = sync;
+            SetSerializedField(fixture.Protector, "obfuscateParameters", true);
+            SetSerializedField(fixture.Protector, "obfuscateHierarchy", true);
+            SetSerializedField(fixture.Protector, "preserveMmd", false);
+            BuildValidation.Begin(avatar);
+            fixture.Protector.EncryptWithoutObfuscation().Run(avatar);
+            Assert.That(BuildValidation.Finish(avatar), Is.Null);
+        }
+
+        [Test]
+        public void Validation_ReportsLateDamageAndDoesNotReuseState()
+        {
+            var fixture = CreateFixture("DamagedBuild");
+            var avatar = fixture.Avatar;
+            var key = fixture.Protector.GetUserKey();
+            fixture.Protector.Language = "eng";
+            BuildValidation.Begin(avatar);
+            fixture.Protector.EncryptWithoutObfuscation().Run(avatar);
+            var fx = Pipeline.GetFx(avatar);
+            foreach (var child in FirstKeyTree(fx, key).children)
+            {
+                var clip = (AnimationClip)child.motion;
+                AnimationUtility.SetEditorCurve(clip, AnimationUtility.GetCurveBindings(clip).Single(b => b.path == "Body"), null);
+            }
+            var body = avatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
+            var uv = new List<Vector2>();
+            body.sharedMesh.GetUVs(7, uv);
+            for (int i = 0; i < uv.Count; i++) uv[i] = Vector2.zero;
+            body.sharedMesh.SetUVs(7, uv);
+            body.sharedMaterial.SetTexture(LilToonShaders.GetObfuscation().EncryptTexture0, Texture2D.blackTexture);
+            var parameters = avatar.GetComponent<VRCAvatarDescriptor>().expressionParameters.parameters;
+            parameters.Single(p => p.name == ParameterManager.GetSyncedKeyName(0, 1, key)).networkSynced = false;
+            fx.layers = fx.layers.Where(l => l.name != AnimatorManager.GetDemuxLayerName(key)).ToArray();
+
+            string message = BuildValidation.Finish(avatar, out string warnings);
+            Assert.That(message, Does.Contain("Build cancelled").And.Contain("Body").And.Contain("binding"));
+            Assert.That(message, Does.Contain("UV7").And.Contain("Encrypted texture"));
+            Assert.That(warnings, Does.Contain("Expression parameter").And.Contain("driver"));
+            Assert.That(message + warnings, Does.Not.Contain(key.Salt));
+            Assert.That(BuildValidation.Finish(avatar), Is.Null);
+        }
+
+        [Test]
+        public void Validation_ManualCloneDetectsMaterialDamageAfterTesterIsStripped()
+        {
+            var fixture = CreateFixture("ManualValidation");
+            var avatar = fixture.Protector.Encrypt(false);
+            sceneObjects.Add(avatar);
+            var tester = avatar.GetComponentInChildren<ShellProtectorTester>(true);
+            tester.Language = "eng";
+            BuildValidation.Begin(avatar);
+            Object.DestroyImmediate(tester);
+            var mat = avatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>().sharedMaterial;
+            var props = LilToonShaders.GetObfuscation();
+            mat.SetInteger(props.PasswordHash, mat.GetInteger(props.PasswordHash) ^ 1);
+            Assert.That(BuildValidation.Finish(avatar), Does.Contain("Encrypted shader"));
+        }
+
+        [Test]
+        public void Validation_SkipsUnprotectedAvatarsAndWarnsForIncompleteInspection()
+        {
+            var avatar = new GameObject("Callback");
+            sceneObjects.Add(avatar);
+            BuildValidation.Begin(avatar);
+            Assert.That(BuildValidation.Finish(avatar), Is.Null);
+            var component = avatar.AddComponent<ShellProtector>();
+            component.Language = "kor";
+            BuildValidation.Begin(avatar);
+            Object.DestroyImmediate(component);
+            Assert.That(BuildValidation.Finish(avatar, out var warning), Is.Null);
+            Assert.That(warning, Does.Contain("복호화 검증 경고").And.Not.Contain("빌드를 중단했습니다"));
+        }
+
+        [Test]
+        public void Validation_WarnsForChangedTreeAndInternalParametersButAcceptsRoundedUv7()
+        {
+            var fixture = CreateFixture("ChangedLayout");
+            var avatar = fixture.Avatar;
+            fixture.Protector.Language = "eng";
+            fixture.Protector.SyncSize = 2;
+            var key = fixture.Protector.GetUserKey();
+            BuildValidation.Begin(avatar);
+            var pass = fixture.Protector.EncryptWithoutObfuscation();
+            var fx = Pipeline.GetFx(avatar);
+            var tree = FirstKeyTree(fx, key);
+            var middle = Object.Instantiate((AnimationClip)tree.children[0].motion);
+            TestAssetScope.CreateAsset(middle, "ChangedLayout/Middle.anim");
+            tree.AddChild(middle, 0f);
+            EditorUtility.SetDirty(tree);
+            pass.Run(avatar);
+
+            var asset = avatar.GetComponent<VRCAvatarDescriptor>().expressionParameters;
+            asset.parameters = asset.parameters.Where(p => p.name != ParameterManager.GetKeyName(0, key)).ToArray();
+            var channel = asset.parameters.Single(p => p.name == ParameterManager.GetSyncedKeyName(0, 2, key));
+            channel.networkSynced = false;
+            channel.saved = false;
+            var body = avatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
+            var uv = new List<Vector2>();
+            body.sharedMesh.GetUVs(7, uv);
+            Assert.That(uv, Is.Not.Empty);
+            body.sharedMesh.SetUVs(7, uv.Select(v => v + new Vector2(.125f, -.125f)).ToList());
+            body.sharedMaterial.DisableKeyword(ShaderProperties.ChachaKeyword);
+
+            Assert.That(BuildValidation.Finish(avatar, out var warnings), Is.Null);
+            Assert.That(warnings, Does.Contain("FX layout").And.Contain("Expression parameter"));
+            Assert.That(warnings, Does.Contain("keywords").And.Not.Contain("UV7"));
+        }
+
+        [Test]
+        public void Validation_ManualCopyUsesItsOwnLayoutAfterPasswordChangeAndSourceRemoval()
+        {
+            var fixture = CreateFixture("IndependentManual");
+            fixture.Protector.SyncSize = 2;
+            var avatar = fixture.Protector.Encrypt(false);
+            sceneObjects.Add(avatar);
+            var tester = avatar.GetComponentInChildren<ShellProtectorTester>(true);
+            tester.Language = "eng";
+            fixture.Protector.UserPassword = "new password";
+            fixture.Protector.SyncSize = 1;
+            BuildValidation.Begin(avatar);
+            Assert.That(BuildValidation.Finish(avatar, out var warnings), Is.Null);
+            Assert.That(warnings, Is.Null);
+            Object.DestroyImmediate(fixture.Protector);
+            BuildValidation.Begin(avatar);
+            Assert.That(BuildValidation.Finish(avatar, out warnings), Is.Null);
+            Assert.That(warnings, Is.Null);
+        }
+
+        [Test]
+        public void Validation_WarnsForPartialCurveAndUvChangesWithoutBlocking()
+        {
+            var fixture = CreateFixture("PartialDamage");
+            var avatar = fixture.Avatar;
+            var key = fixture.Protector.GetUserKey();
+            fixture.Protector.Language = "eng";
+            SetSerializedField(fixture.Protector, "encryptVertices", true);
+            BuildValidation.Begin(avatar);
+            fixture.Protector.EncryptWithoutObfuscation().Run(avatar);
+            var clip = (AnimationClip)FirstKeyTree(Pipeline.GetFx(avatar), key).children[0].motion;
+            AnimationUtility.SetEditorCurve(clip, AnimationUtility.GetCurveBindings(clip).Single(b => b.path == "Body"), null);
+            var mesh = avatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>().sharedMesh;
+            var uv = new List<Vector2>();
+            mesh.GetUVs(6, uv);
+            Assert.That(uv, Is.Not.Empty);
+            uv.Reverse();
+            mesh.SetUVs(6, uv);
+            mesh.GetUVs(7, uv);
+            uv[0] = Vector2.zero;
+            mesh.SetUVs(7, uv);
+            Assert.That(BuildValidation.Finish(avatar, out var warnings), Is.Null);
+            Assert.That(warnings, Does.Contain("UV6").And.Contain("UV7").And.Contain("FX layout"));
+        }
+
+        [Test]
+        public void Validation_WarnsWhenOptimizerRemovesUnusedMaterial()
+        {
+            var fixture = CreateFixture("Pruned");
+            var avatar = fixture.Avatar;
+            fixture.Protector.Language = "eng";
+            var body = avatar.transform.Find("Body").GetComponent<SkinnedMeshRenderer>();
+            var extra = new Material(fixture.Material);
+            TestAssetScope.CreateAsset(extra, "Pruned/Unused.mat");
+            body.sharedMaterials = new[] { fixture.Material, extra };
+            BuildValidation.Begin(avatar);
+            var pass = fixture.Protector.EncryptWithoutObfuscation();
+            Assert.That(body.sharedMaterials[1], Is.Not.EqualTo(extra));
+            body.sharedMaterials = new[] { body.sharedMaterials[0] };
+            pass.Run(avatar);
+            Assert.That(BuildValidation.Finish(avatar, out var warnings), Is.Null);
+            Assert.That(warnings, Does.Contain("swap was removed"));
+        }
+
+        [Test]
+        public void Validation_RejectsMissingOscInputWhileFxStillUsesIt()
+        {
+            var fixture = CreateFixture("MissingInput");
+            var avatar = fixture.Avatar;
+            fixture.Protector.Language = "eng";
+            fixture.Protector.SyncSize = 2;
+            var key = fixture.Protector.GetUserKey();
+            BuildValidation.Begin(avatar);
+            fixture.Protector.EncryptWithoutObfuscation().Run(avatar);
+            var asset = avatar.GetComponent<VRCAvatarDescriptor>().expressionParameters;
+            string input = ParameterManager.GetSavedKeyName(0, key);
+            asset.parameters = asset.parameters.Where(p => p.name != input).ToArray();
+            Assert.That(BuildValidation.Finish(avatar, out _), Does.Contain("Expression parameter").And.Contain(input));
+        }
+
         // The hierarchy is renamed last, so the key animations and every other path the build wrote still resolve.
         [Test]
         public void NdmfEncrypt_RenamesTheHierarchyAndKeepsEveryAnimationPathResolvable()

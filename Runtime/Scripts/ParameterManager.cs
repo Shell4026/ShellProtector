@@ -55,6 +55,14 @@ public static class ParameterManager
 
     public static VRCExpressionParameters AddKeyParameter(VRCExpressionParameters vrcParameters, int keyLength, int syncSize, UserKey key)
     {
+        var result = ScriptableObject.CreateInstance<VRCExpressionParameters>();
+        result.name = vrcParameters.name + "_encrypted";
+        result.parameters = vrcParameters.parameters.Concat(KeyParameters(keyLength, syncSize, key)).ToArray();
+        return result;
+    }
+
+    internal static List<VRCExpressionParameters.Parameter> KeyParameters(int keyLength, int syncSize, UserKey key)
+    {
         bool oscMultiplexed = IsOscMultiplexed(syncSize);
         var parameters = new List<VRCExpressionParameters.Parameter>();
 
@@ -125,10 +133,7 @@ public static class ParameterManager
             }
         }
 
-        var result = ScriptableObject.CreateInstance<VRCExpressionParameters>();
-        result.name = vrcParameters.name + "_encrypted";
-        result.parameters = vrcParameters.parameters.Concat(parameters).ToArray();
-        return result;
+        return parameters;
     }
 
     // Local-only parameters so privacy lock and one-shot burst cost zero sync bits.
@@ -141,6 +146,12 @@ public static class ParameterManager
             ? new List<VRCExpressionParameters.Parameter>(vrcParameters.parameters)
             : new List<VRCExpressionParameters.Parameter>();
 
+        AddBroadcastControls(list, key);
+        vrcParameters.parameters = list.ToArray();
+    }
+
+    internal static void AddBroadcastControls(List<VRCExpressionParameters.Parameter> list, UserKey key)
+    {
         AddIfMissing(list, new VRCExpressionParameters.Parameter
         {
             name = GetBroadcastKeyName(key),
@@ -158,8 +169,6 @@ public static class ParameterManager
             valueType = VRCExpressionParameters.ValueType.Bool,
             defaultValue = 0.0f
         });
-
-        vrcParameters.parameters = list.ToArray();
     }
 
     static void AddIfMissing(List<VRCExpressionParameters.Parameter> list, VRCExpressionParameters.Parameter parameter)

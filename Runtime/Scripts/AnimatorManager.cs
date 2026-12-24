@@ -121,7 +121,7 @@ namespace Shell.Protector
             }
         }
 
-        static IEnumerable<AnimatorState> AllStates(AnimatorStateMachine stateMachine)
+        internal static IEnumerable<AnimatorState> AllStates(AnimatorStateMachine stateMachine)
         {
             foreach (var child in stateMachine.states)
                 yield return child.state;
@@ -245,62 +245,95 @@ namespace Shell.Protector
             AnimationUtility.SetEditorCurve(clip, binding, CreateKeyCurve(secondKeyClip, invert, bias));
         }
 
-        // Adds key and decoy curves for renderers discovered after Transforming (for example VRCFury material-swap targets)
-        // directly into the FX controller's existing key layer.
+        // Optimizers can rename the layer and nest its Direct tree inside another one.
+        internal static IEnumerable<BlendTree> KeyTrees(AnimatorController fx)
+        {
+            var seen = new HashSet<BlendTree>();
+            var pending = new Stack<BlendTree>();
+            var layers = fx.layers;
+            foreach (var layer in layers)
+            {
+                int index = layer.syncedLayerIndex;
+                bool synced = index >= 0 && index < layers.Length;
+                var machine = synced ? layers[index].stateMachine : layer.stateMachine;
+                if (machine == null) continue;
+                foreach (var state in AllStates(machine))
+                {
+                    Motion motion = synced ? layer.GetOverrideMotion(state) : state.motion;
+                    if (motion is BlendTree tree) pending.Push(tree);
+                }
+            }
+            while (pending.Count > 0)
+            {
+                var tree = pending.Pop();
+                if (tree == null || !seen.Add(tree)) continue;
+                if (tree.blendType == BlendTreeType.Simple1D) yield return tree;
+                foreach (var child in tree.children)
+                    if (child.motion is BlendTree nested) pending.Push(nested);
+            }
+        }
+
         public static void AddKeyCurvesToController(AnimatorController fx, GameObject avatar, GameObject[] objs, int keyLength, UserKey key, ShaderObfuscation obfuscation,
             System.Func<AnimationClip, AnimationClip> getWritable)
         {
             if (fx == null || objs == null || objs.Length == 0 || key == null)
                 return;
             obfuscation = obfuscation ?? ShaderObfuscation.Identity;
+            var keys = Enumerable.Range(0, keyLength).Select(i => ParameterManager.GetKeyName(i, key)).ToArray();
+            var decoys = Enumerable.Range(0, obfuscation.DecoyKeyCount).Select(i => GetDecoyParamName(i, key)).ToArray();
+            RepairKeyCurves(fx, avatar, objs, keys, decoys, obfuscation, getWritable ?? (clip => clip));
+        }
 
-            string keyLayerName = GetKeyLayerName(key);
-            AnimatorControllerLayer keyLayer = fx.layers.FirstOrDefault(l => l != null && l.name == keyLayerName)
-                ?? fx.layers.FirstOrDefault(l => IsKeyLayer(l) && l.stateMachine != null && l.stateMachine.states.Length == 1 && l.stateMachine.states[0].state.motion is BlendTree t && t.blendType == BlendTreeType.Direct);
-            if (keyLayer?.stateMachine == null || keyLayer.stateMachine.states.Length == 0)
-                return;
-            if (!(keyLayer.stateMachine.states[0].state.motion is BlendTree rootTree) || rootTree.blendType != BlendTreeType.Direct)
-                return;
+        // A split or remapped tree can have the same effect as the generated one. Only edit unambiguous pairs.
+        internal static bool IsKeyPair(ChildMotion[] children) =>
+            children.Length == 2 && children[0].threshold == -1 && children[1].threshold == 1 &&
+            children[0].motion is AnimationClip first && children[1].motion is AnimationClip last && first != last;
 
+        internal static void RepairKeyCurves(AnimatorController fx, GameObject avatar, GameObject[] objs,
+            string[] keys, string[] decoys, ShaderObfuscation obfuscation, System.Func<AnimationClip, AnimationClip> getWritable,
+            bool inMemoryOnly = false)
+        {
+            var targets = objs.Where(o => o != null).Select(o => (obj: o,
+                path: avatar != null ? AnimationUtility.CalculateTransformPath(o.transform, avatar.transform) : GetAnimationPath(o.transform),
+                type: o.GetComponent<SkinnedMeshRenderer>() != null ? typeof(SkinnedMeshRenderer) : typeof(MeshRenderer))).ToArray();
             var paramInfo = new Dictionary<string, (string property, bool invert, int bias)>();
-            int offset = 16 - keyLength;
-            for (int i = 0; i < keyLength; ++i)
+            for (int i = 0; i < keys.Length; ++i)
             {
-                int n = i + offset;
-                paramInfo[ParameterManager.GetKeyName(i, key)] = (obfuscation.GetKeyProperty(n), obfuscation.IsKeyInverted(n), obfuscation.GetKeyBias(n));
+                int n = ShaderObfuscation.KeyCount - keys.Length + i;
+                paramInfo[keys[i]] = (obfuscation.GetKeyProperty(n), obfuscation.IsKeyInverted(n), obfuscation.GetKeyBias(n));
             }
-            for (int d = 0; d < obfuscation.DecoyKeyCount; ++d)
-                paramInfo[GetDecoyParamName(d, key)] = (obfuscation.GetDecoyKeyProperty(d), obfuscation.IsDecoyInverted(d), obfuscation.GetDecoyBias(d));
+            for (int d = 0; d < decoys.Length; ++d)
+                paramInfo[decoys[d]] = (obfuscation.GetDecoyKeyProperty(d), obfuscation.IsDecoyInverted(d), obfuscation.GetDecoyBias(d));
 
-            Transform avatarRoot = avatar != null ? avatar.transform : null;
-            foreach (ChildMotion rootChild in rootTree.children)
+            foreach (var group in KeyTrees(fx).GroupBy(t => t.blendParameter))
             {
-                if (!(rootChild.motion is BlendTree childTree) || !paramInfo.TryGetValue(childTree.blendParameter, out var info))
-                    continue;
-                ChildMotion[] subChildren = childTree.children;
+                if (group.Key == null || !paramInfo.TryGetValue(group.Key, out var info) || group.Count() != 1) continue;
+                var tree = group.First();
+                if (inMemoryOnly && EditorUtility.IsPersistent(tree)) continue;
+                var children = tree.children;
+                if (!IsKeyPair(children)) continue;
                 bool changed = false;
-                for (int j = 0; j < subChildren.Length; ++j)
+                for (int j = 0; j < children.Length; ++j)
                 {
-                    if (!(subChildren[j].motion is AnimationClip clip))
-                        continue;
-                    bool second = subChildren[j].threshold > 0f;
-                    AnimationClip writable = getWritable != null ? getWritable(clip) : clip;
-                    foreach (GameObject obj in objs)
-                        AddKeyCurve(writable, obj, info.property, second, info.invert, info.bias, avatarRoot);
-                    if (writable != clip)
+                    var clip = (AnimationClip)children[j].motion;
+                    var bindings = new HashSet<(string, System.Type)>(AnimationUtility.GetCurveBindings(clip)
+                        .Where(b => b.propertyName == "material." + info.property).Select(b => (b.path, b.type)));
+                    AnimationClip writable = null;
+                    foreach (var target in targets)
                     {
-                        subChildren[j].motion = writable;
-                        changed = true;
+                        if (bindings.Contains((target.path, target.type)) || bindings.Contains((target.path, typeof(Renderer)))) continue;
+                        if (writable == null) writable = getWritable(clip);
+                        AddKeyCurve(writable, target.obj, info.property, j == 1, info.invert, info.bias, avatar?.transform);
                     }
-                    else
-                    {
-                        EditorUtility.SetDirty(writable);
-                    }
+                    if (writable == null) continue;
+                    EditorUtility.SetDirty(writable);
+                    children[j].motion = writable;
+                    changed = true;
                 }
                 if (changed)
                 {
-                    childTree.children = subChildren;
-                    EditorUtility.SetDirty(childTree);
+                    tree.children = children;
+                    EditorUtility.SetDirty(tree);
                 }
             }
         }

@@ -53,6 +53,8 @@ namespace Shell.Protector
                     EditorUtility.DisplayProgressBar("Encrypt...", "Encrypt Progress " + ++progress + " of " + candidates.Count, (float)progress / candidates.Count);
                     Material source = lockedCopies.TryGetValue(mat, out Material copy) ? copy : mat;
                     EncryptMaterial(mat, source, option, injector, tempLockFolder);
+                    if (!Result.encryptedMaterials.ContainsKey(mat))
+                        BuildValidation.EncryptionFailed(Avatar, mat);
                 }
             }
             finally

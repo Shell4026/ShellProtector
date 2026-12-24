@@ -243,6 +243,10 @@ namespace Shell.Protector
             tester.LanguageIndex = settings.LanguageIndex;
             tester.Protector = request.Owner;
             tester.UserKeyLength = settings.KeySize;
+            tester.generatedMaterials = Result.encryptedMaterials.Values.ToArray();
+            tester.buildSyncSize = settings.SyncSize;
+            tester.buildBroadcastControl = settings.EnableBroadcastControl;
+            tester.buildParameters = BuildValidation.ParameterSnapshot.Create(settings);
         }
 
         // Runs before anything changes, so the copy never edits the original's controllers.
@@ -289,7 +293,6 @@ namespace Shell.Protector
             GameObject[] targets = Result.meshes.Where(m => m != null).ToArray();
             AnimatorManager.CreateKeyAnimations(OutputPaths.Combine(settings.RuntimeDir, "Animations"), paths, writer, targets, settings.UserKey, obfuscation, Avatar.transform);
             AnimatorManager.AddKeyLayer(fx, animationDir, settings.KeySize, settings.SyncSize, 3.0f, settings.UserKey, settings.EnableBroadcastControl, obfuscation.DecoyKeyCount);
-            Result.keyAnimatedMeshes.UnionWith(targets);
         }
 
         void CollectAnimatedSwapTargets()
@@ -306,20 +309,18 @@ namespace Shell.Protector
         {
             if (Result.encryptedMaterials.Count == 0)
                 return;
-            CollectAnimatedSwapTargets();
-            GameObject[] added = Result.meshes.Where(m => m != null && !Result.keyAnimatedMeshes.Contains(m)).ToArray();
-            if (added.Length == 0)
-                return;
+            var targets = BuildValidation.Targets(Avatar, LilToonShaders.GetObfuscation(), Result.encryptedMaterials.Values);
+            if (targets.Count == 0) return;
+            Result.meshes.UnionWith(targets.Keys);
 
             AnimatorController fx = GetFx(Avatar);
             if (fx == null)
                 return;
 
             AnimatorManager.AddKeyCurvesToController(
-                fx, Avatar, added, settings.KeySize, settings.UserKey, LilToonShaders.GetObfuscation(),
+                fx, Avatar, targets.Keys.ToArray(), settings.KeySize, settings.UserKey, LilToonShaders.GetObfuscation(),
                 clip => Result.clipCopies.GetWritable(clip, "_encrypted", paths));
             Result.clipCopies.SaveAll(paths, writer);
-            Result.keyAnimatedMeshes.UnionWith(added);
         }
 
         void RewriteVrcFuryComponents()
@@ -410,6 +411,7 @@ namespace Shell.Protector
             }
             using (pipeline.timings.Measure("save"))
                 AssetDatabase.SaveAssets();
+            BuildValidation.Finalized(avatar);
             Debug.LogFormat("[ShellProtector] Deferred pass {0}: {1}", avatar.name, pipeline.timings);
         }
 

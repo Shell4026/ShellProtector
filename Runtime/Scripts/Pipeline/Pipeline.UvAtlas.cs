@@ -481,6 +481,7 @@ namespace Shell.Protector
                 }
                 finally { Object.DestroyImmediate(temp); }
                 EditorUtility.SetDirty(target);
+                BuildValidation.Repacked(Avatar, target);
             }
         }
     }

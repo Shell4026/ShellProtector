@@ -95,6 +95,7 @@ namespace Shell.Protector
                 AssetDatabase.SaveAssets();
 
             Result.avatar = Avatar;
+            if (request.DeferObfuscation) BuildValidation.Encrypted(Avatar, settings, Result);
             Debug.LogFormat("[ShellProtector] Build {0}: {1} materials, {2}", request.Avatar.name, Result.encryptedMaterials.Count, timings);
             return Result;
         }

@@ -17,6 +17,12 @@ namespace Shell.Protector
         [FormerlySerializedAs("protector")]
         public ShellProtector Protector;
 
+        // Some swap materials only exist in tool components until the upload build generates FX clips.
+        [SerializeField, HideInInspector] internal Material[] generatedMaterials;
+        [SerializeField, HideInInspector] internal int buildSyncSize;
+        [SerializeField, HideInInspector] internal bool buildBroadcastControl;
+        [SerializeField, HideInInspector] internal BuildValidation.ParameterSnapshot buildParameters;
+
         public void CheckEncryption()
         {
             if (Protector == null)

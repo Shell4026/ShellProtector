@@ -77,7 +77,11 @@ public class NdmfPlugin : Plugin<NdmfPlugin>
             AfterPlugin("nadena.dev.ndmf.VRChat.VRChatPasses").
             Run("Obfuscating blendshapes and rewriting material swaps", ctx =>
             {
-                ctx.GetState<BuildState>().Deferred?.Run(ctx.AvatarRootObject, OriginalOf);
+                var deferred = ctx.GetState<BuildState>().Deferred;
+                if (deferred != null)
+                    deferred.Run(ctx.AvatarRootObject, OriginalOf);
+                else
+                    BuildValidation.RepairManualBindings(ctx.AvatarRootObject);
             });
     }
 

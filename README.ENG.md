@@ -249,6 +249,16 @@ No protection is 100% unbreakable. ShellProtector is designed to stop **indiscri
 If the steps below don't fix your issue, open **Debug → Create bug report** at the bottom of the Inspector and attach the report to [Issues](https://github.com/Shell4026/ShellProtector/issues).
 *(Only enable **Include key bytes** when sending the report directly to the developer.)*
 
+### Decryption warnings and build cancellations
+
+ShellProtector repairs missing key bindings where possible after mesh merges and material swaps. Near the end of the VRChat SDK build, confirmed failures such as missing key bindings or damaged encrypted data stop the upload. The error window identifies the affected object and cause.
+
+**Warnings alone allow the upload to continue.** Changes to the FX layout, reordered UV6 data, removed materials and unreadable textures can produce `[ShellProtector]` warnings in the Unity Console. If encryption did not finish or all encrypted materials disappeared, the original assets may be uploaded. Check them with Build & Test before publishing.
+
+- **FX or parameters** — Exclude the key animations and listed parameters from FX optimization, parameter compression and renaming.
+- **UV7 or UV6** — Preserve the indicated UV channel and its precision during mesh optimization.
+- **Materials or textures** — Exclude the generated materials and textures from shader replacement, resizing and recompression.
+
 ### `is not supported texture format!`
 
 Select the texture in Unity and change its format in the Inspector to **DXT1** (no transparency) or **DXT5** (with transparency). (`RGB24`, `RGBA32`, and `BC7` are also supported, though DXT is recommended.)

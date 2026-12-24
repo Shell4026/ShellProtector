@@ -159,10 +159,12 @@ namespace Shell.Protector
             return value >= 0f && value < MaxSeed && value == Mathf.Floor(value);
         }
 
+        internal static bool IsVertexData(Vector2 data) => IsWord(data.x) && IsWord(data.y) && data.y >= MinSeed;
+
         // Mirrors ShellDecryptVertex in Vertex.cginc. False where the vertex isn't encrypted.
         public static bool Decrypt(uint[] key, Vector2 data, ref Vector3 position, ref Vector3 normal, ref Vector4 tangent)
         {
-            if (!IsWord(data.x) || !IsWord(data.y) || data.y < MinSeed)
+            if (!IsVertexData(data))
                 return false;
             uint word = (uint)data.x ^ (KeyStream(key, (uint)data.y) & 0xFFFFFFu);
             float displacement = UnpackDisplacement(word);
