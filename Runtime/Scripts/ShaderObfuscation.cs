@@ -316,6 +316,7 @@ namespace Shell.Protector
             sb.AppendFormat("[HideInInspector] {0} (\"P6\", integer) = 0\n", passwordHash);
             sb.AppendFormat("[HideInInspector] {0} (\"P7\", integer) = 0\n", hashMagic);
             sb.AppendFormat("[HideInInspector] {0} (\"P8\", float) = 0\n", meshBind);
+            sb.AppendFormat("[HideInInspector] {0} (\"Noise\", integer) = 0\n", ShaderProperties.Noise);
             sb.AppendFormat("[HideInInspector] {0} (\"Source size\", Vector) = (1,1,1,1)\n", ShaderProperties.SourceTexelSize);
             sb.AppendFormat("[HideInInspector] {0} (\"Source sampling\", Vector) = (1,1,0,0)\n", ShaderProperties.SourceSampling);
             for (int i = 0; i < 4; ++i)

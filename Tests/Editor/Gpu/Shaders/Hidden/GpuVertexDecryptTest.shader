@@ -21,6 +21,7 @@ Shader "Hidden/GpuVertexDecryptTest"
         _HashMagic ("HashMagic", Integer) = 0
         _PasswordHash ("PasswordHash", Integer) = 0
         _ShellMeshBind ("MeshBind", Float) = 0
+        _ShellNoise ("Noise", Integer) = 0
         _ShellVertex ("Vertex", Float) = 0
         _Output ("Output", Integer) = 0
         _TargetWidth ("Target width", Integer) = 1

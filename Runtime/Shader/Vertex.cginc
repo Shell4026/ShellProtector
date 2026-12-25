@@ -63,7 +63,7 @@ void ShellDecryptVertex(inout float4 position, inout float3 normal, inout float4
     _ShellMeshSecret = ShellPackMeshSecret(uv7);
     // While locked the vertices keep the encrypted shape; decrypting with a wrong key would scatter them.
     [branch]
-    if (!IsDecrypted())
+    if (!ShellKeyMatches())
         return;
 
     const uint4 meshKey = ShellMeshKeyWords();

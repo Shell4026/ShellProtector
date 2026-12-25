@@ -228,14 +228,19 @@ namespace Shell.Protector.Tests.Integration
             target.SetFloat(obf.GetKeyProperty(0), obf.EncodeKeyValue(0, (byte)(key[0] + 1)));
             Color32[] locked = SupportedShaderRenderingTests.RenderMaterial(target);
             if (encrypt)
-                Assert.That(locked.Average(c => (c.r + c.g + c.b) / 3.0), Is.LessThan(2), "Wrong keys must hide selected emission.");
+            {
+                Assert.That(locked.Average(c => (c.r + c.g + c.b) / 3.0), Is.LessThan(2), "Wrong keys must hide selected emission with a fallback.");
+                target.SetInteger(ShaderProperties.Noise, 1);
+                var noise = SupportedShaderRenderingTests.RenderMaterial(target);
+                Assert.That(noise.Average(c => (c.r + c.g + c.b) / 3.0), Is.GreaterThan(2), "Noise also applies to selected emission.");
+            }
             else
                 SupportedShaderRenderingTests.AssertRenderedRgbClose(reference, locked, "Unselected emission");
         }
 
         [TestCase(ShellProtectorFallback.White, "white.png")]
         [TestCase(ShellProtectorFallback.Black, "black.png")]
-        public void Pipeline_SelectsSolidFallbackWithoutPrepare(ShellProtectorFallback option, string fileName)
+        public void Pipeline_NoiseDoesNotReplaceASharedSolidFallback(ShellProtectorFallback option, string fileName)
         {
             var avatar = new GameObject();
             objects.Add(avatar);
@@ -249,9 +254,13 @@ namespace Shell.Protector.Tests.Integration
             };
             var generate = typeof(Pipeline).GetMethod("GenerateFallbackTexture",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            var fallback = (Texture2D)generate.Invoke(pipeline, new object[] { null, null, null, processed });
+            var fallback = (Texture2D)generate.Invoke(pipeline, new object[] { settings.Fallback, null, processed });
             Assert.That(fallback, Is.Not.Null);
             Assert.That(AssetDatabase.GetAssetPath(fallback), Is.EqualTo(OutputPaths.Combine(settings.RuntimeDir, fileName)));
+            processed.Encrypted = new EncryptResult { Texture1 = Texture2D.grayTexture };
+            var noise = generate.Invoke(pipeline, new object[] { (int)ShellProtectorFallback.Noise, null, processed });
+            Assert.That(noise, Is.SameAs(processed.Encrypted.Texture1));
+            Assert.That(processed.FallbackOptions, Is.EqualTo(new[] { (int)option }));
             Assert.That(processed.Fallbacks, Is.EqualTo(new[] { fallback }));
         }
 

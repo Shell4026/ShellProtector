@@ -379,6 +379,45 @@ namespace Shell.Protector.Tests.Integration
             AssertRenderedRgbClose(reference, RenderMaterial(material, geometry: mesh), "UV atlas " + format);
         }
 
+        [TestCase("lilToon", false)]
+        [TestCase(".poiyomi/Poiyomi Toon", true)]
+        public void Noise_UsesTheCurrentKeyWithoutSamplingAPreview(string shaderName, bool perMaterial)
+        {
+            var fixture = CreateFixture("Noise", FindSupportedShader(shaderName));
+            if (perMaterial)
+            {
+                fixture.Protector.materialOptions[fixture.Material] = new ShellProtector.MatOption
+                {
+                    Filter = (int)ShellProtectorTextureFilter.Bilinear,
+                    Fallback = (int)ShellProtectorFallback.Noise
+                };
+                fixture.Protector.SaveMatOption();
+            }
+            else
+                SetSerializedField(fixture.Protector, "fallback", (int)ShellProtectorFallback.Noise);
+
+            Color32[] reference = RenderMaterial(fixture.Material);
+            var avatar = fixture.Protector.Encrypt(false);
+            sceneObjects.Add(avatar);
+            var material = GetBodyMaterial(avatar);
+            var mesh = GetBodyMesh(avatar);
+            var props = LilToonShaders.GetObfuscation();
+            Assert.That(material.GetInteger(ShaderProperties.Noise), Is.EqualTo(1));
+            Assert.That(material.mainTexture, Is.SameAs(material.GetTexture(props.EncryptTexture0)));
+            Assert.That(Directory.GetFiles(TestAssetScope.GeneratedRoot, "*_fallback.asset", SearchOption.AllDirectories), Is.Empty);
+
+            ApplyUserKey(material, fixture.Protector);
+            material.SetInteger(props.PasswordHash, material.GetInteger(props.PasswordHash) ^ 1);
+            AssertRenderedRgbClose(reference, RenderMaterial(material, mesh), shaderName + " noise with correct key");
+
+            byte key = fixture.Protector.GetKeyBytes()[0];
+            material.SetFloat(props.GetKeyProperty(0), props.EncodeKeyValue(0, (byte)(key ^ 1)));
+            var noise = RenderMaterial(material, mesh);
+            AssertRenderedRgbDifferent(reference, noise, shaderName + " noise with wrong key");
+            material.mainTexture = Texture2D.blackTexture;
+            AssertRenderedRgbClose(noise, RenderMaterial(material, mesh), shaderName + " ignores the fallback slot");
+        }
+
         [Test]
         public void LilToonEncryptedMaterial_RendersLikeOriginal()
         {

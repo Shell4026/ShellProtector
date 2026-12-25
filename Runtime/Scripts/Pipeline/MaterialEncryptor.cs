@@ -30,7 +30,7 @@ namespace Shell.Protector
                     result.SetTexture(name, fallback);
         }
 
-        public Material CreateEncryptedMaterial(string folderGuid, string fileName, Material source, Shader shader, Texture2D fallback, Texture2D mip, AuxiliaryTextures auxiliary, ProcessedTexture texture, byte[] keyBytes, int fixedKeySize, IEncryptor encryptor, Injector injector, ShaderSecrets secrets, Texture2D fallbackBlack, int emissionMask = 0, MaterialObfuscator obfuscator = null, ShaderObfuscation obfuscation = null, uint meshSecret = 0u, bool encryptVertices = false)
+        public Material CreateEncryptedMaterial(string folderGuid, string fileName, Material source, Shader shader, Texture2D fallback, Texture2D mip, AuxiliaryTextures auxiliary, ProcessedTexture texture, byte[] keyBytes, int fixedKeySize, IEncryptor encryptor, Injector injector, ShaderSecrets secrets, Texture2D fallbackBlack, int emissionMask = 0, MaterialObfuscator obfuscator = null, ShaderObfuscation obfuscation = null, uint meshSecret = 0u, bool encryptVertices = false, bool noise = false)
         {
             obfuscation = obfuscation ?? ShaderObfuscation.Identity;
             Material result = new Material(source.shader);
@@ -69,12 +69,14 @@ namespace Shell.Protector
 
             byte[] effectiveKey = MeshSecretBinder.MixKey(keyBytes, meshSecret);
             uint hashMagic = (uint)source.GetInstanceID();
-            var hash = KeyGenerator.SimpleHash(effectiveKey, hashMagic, secrets);
+            bool vertex = encryptVertices && VertexEncryption.SupportsShader(shader);
+            uint hash = noise && !vertex ? 0u : KeyGenerator.SimpleHash(effectiveKey, hashMagic, secrets);
+            result.SetInteger(ShaderProperties.Noise, noise ? 1 : 0);
             result.SetInteger(obfuscation.HashMagic, (int)hashMagic);
             result.SetInteger(obfuscation.PasswordHash, (int)hash);
             result.SetFloat(obfuscation.MeshBind, meshSecret != 0u ? 1f : 0f);
             if (result.HasProperty(VertexEncryption.Property))
-                result.SetFloat(VertexEncryption.Property, encryptVertices && VertexEncryption.SupportsShader(shader) ? 1f : 0f);
+                result.SetFloat(VertexEncryption.Property, vertex ? 1f : 0f);
 
             injector.SetKeywords(result, auxiliary.LimTexture != null);
             TextureEncryptManager.SetFormatKeywords(result, originalTex);

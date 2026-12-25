@@ -197,11 +197,7 @@ namespace Shell.Protector
 
             using (timings.Measure("materials"))
             {
-                Texture2D fallback = GenerateFallbackTexture(paths.FallbackTextureName(mainTexture), option, mainTexture, ref processedTexture);
-                if (fallback == null)
-                    Debug.LogErrorFormat("Failed to generate fallback texture: {0}", mainTexture.name);
-
-                GenerateEncryptedMaterial(mat, source, encryptedShader, fallback, mipTexture, auxiliary, processedTexture, secrets, obfuscation, injector);
+                GenerateEncryptedMaterial(mat, source, encryptedShader, option, mipTexture, auxiliary, processedTexture, secrets, obfuscation, injector);
             }
         }
 
@@ -255,6 +251,12 @@ namespace Shell.Protector
             return secrets;
         }
 
+        public static bool CanReuseShader(Shader shader)
+        {
+            return EmissionEncryption.SupportsEmission(shader) && BC7Format.SupportsShader(shader) &&
+                VertexEncryption.HasProperty(shader) && shader.FindPropertyIndex(ShaderProperties.Noise) >= 0;
+        }
+
         // Reuses the Poiyomi copy injected by an earlier build if it bakes the same options, secrets and obfuscation; lilToon always takes the project's copy.
         Shader GetEncryptedShader(Material mat, Material source, ShellProtector.MatOption option, Injector injector, Texture2D encryptedTexture, AuxiliaryTextures auxiliary, ShaderSecrets secrets, ShaderObfuscation obfuscation, string tempLockFolder)
         {
@@ -269,7 +271,7 @@ namespace Shell.Protector
                 encryptedShader = history.FindTemporaryCopy(temporaryKey);
             else if (!shaderManager.IsLilToon(source.shader))
                 encryptedShader = history.IsEncryptedBefore(source.shader, options, secrets, obfuscation);
-            if (EmissionEncryption.SupportsEmission(encryptedShader) && BC7Format.SupportsShader(encryptedShader) && VertexEncryption.HasProperty(encryptedShader))
+            if (CanReuseShader(encryptedShader))
             {
                 paths.ClaimShaderFolder(mat, encryptedShader);
                 if (temporaryKey != null)
@@ -418,9 +420,11 @@ namespace Shell.Protector
             return processedTexture;
         }
 
-        Texture2D GenerateFallbackTexture(string fileName, ShellProtector.MatOption option, Texture2D mainTexture, ref ProcessedTexture processedTexture)
+        Texture2D GenerateFallbackTexture(int fallbackOption, Texture2D mainTexture, ProcessedTexture processedTexture)
         {
-            int fallbackOption = option != null ? option.Fallback : settings.Fallback;
+            // Safety shaders still sample _MainTex. Keep encrypted data out of the shared preview list.
+            if (fallbackOption == (int)ShellProtectorFallback.Noise)
+                return processedTexture.Encrypted.Texture1;
 
             int idx = processedTexture.FallbackOptions.FindIndex(o => o == fallbackOption);
             if (idx != -1)
@@ -436,7 +440,7 @@ namespace Shell.Protector
                 fallback = TextureEncryptManager.GenerateFallback(mainTexture, FallbackSize(fallbackOption));
                 if (fallback == null)
                     return null;
-                writer.CreateAssetInFolder(fallback, paths.Folders.TexGuid, fileName);
+                writer.CreateAssetInFolder(fallback, paths.Folders.TexGuid, paths.FallbackTextureName(mainTexture));
             }
 
             processedTexture.Fallbacks.Add(fallback);
@@ -450,13 +454,20 @@ namespace Shell.Protector
             return fallbackOption >= 2 && fallbackOption <= 7 ? 1 << fallbackOption : 32;
         }
 
-        void GenerateEncryptedMaterial(Material mat, Material source, Shader encryptedShader, Texture2D fallback, Texture2D mip, AuxiliaryTextures auxiliary, ProcessedTexture processedTexture, ShaderSecrets secrets, ShaderObfuscation obfuscation, Injector injector)
+        void GenerateEncryptedMaterial(Material mat, Material source, Shader encryptedShader, ShellProtector.MatOption option, Texture2D mip, AuxiliaryTextures auxiliary, ProcessedTexture processedTexture, ShaderSecrets secrets, ShaderObfuscation obfuscation, Injector injector)
         {
+            int fallbackOption = ShellProtector.MatOption.ResolveFallback(option, settings.Fallback);
+            bool noise = fallbackOption == (int)ShellProtectorFallback.Noise;
+            var mainTexture = (Texture2D)source.mainTexture;
+            Texture2D fallback = GenerateFallbackTexture(fallbackOption, mainTexture, processedTexture);
+            if (fallback == null)
+                Debug.LogErrorFormat("Failed to generate fallback texture: {0}", mainTexture.name);
+
             MaterialEncryptor materialEncryptor = new MaterialEncryptor(writer, settings.TurnOnAllSafetyFallback, settings.Algorithm, settings.Rounds);
-            int emissionMask = settings.MaterialOptions.TryGetValue(mat, out var option) && option != null ? option.EmissionMask : 0;
+            int emissionMask = option?.EmissionMask ?? 0;
             // Only a locked Poiyomi shader bakes the values into its code; lilToon reads them all from the material.
             MaterialObfuscator obfuscator = settings.ObfuscateMaterials && shaderManager.IsPoiyomi(source.shader) && shaderManager.IsLockPoiyomi(source) ? materialObfuscator : null;
-            Material newMat = materialEncryptor.CreateEncryptedMaterial(paths.Folders.MatGuid, paths.EncryptedMaterialName(mat), source, encryptedShader, fallback, mip, auxiliary, processedTexture, Result.keyBytes, 16 - settings.KeySize, encryptor, injector, secrets, FallbackBlack, emissionMask, obfuscator, obfuscation, Result.meshSecret, settings.EncryptVertices);
+            Material newMat = materialEncryptor.CreateEncryptedMaterial(paths.Folders.MatGuid, paths.EncryptedMaterialName(mat), source, encryptedShader, fallback, mip, auxiliary, processedTexture, Result.keyBytes, 16 - settings.KeySize, encryptor, injector, secrets, FallbackBlack, emissionMask, obfuscator, obfuscation, Result.meshSecret, settings.EncryptVertices, noise);
             Debug.LogFormat("{0} : create encrypted material : {1}", mat.name, AssetDatabase.GetAssetPath(newMat));
 
             if (!Result.encryptedMaterials.ContainsKey(mat))

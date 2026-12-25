@@ -56,9 +56,11 @@ namespace Shell.Protector.Tests.Gpu
             AssertClose(tangents, Render(mesh, 2), 1e-5f, "tangent");
         }
 
-        [Test]
-        public void Shader_WhileLocked_KeepsTheEncryptedMesh()
+        [TestCase(0)]
+        [TestCase(1)]
+        public void Shader_WhileLocked_KeepsTheEncryptedMesh(int noise)
         {
+            material.SetInteger(ShaderProperties.Noise, noise);
             Mesh mesh = Track(VertexEncryptionTests.CreateSphereMesh(false));
             Encrypt(mesh);
             material.SetInteger("_PasswordHash", material.GetInteger("_PasswordHash") ^ 1);

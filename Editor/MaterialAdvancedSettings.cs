@@ -126,7 +126,7 @@ namespace Shell.Protector
             if (supported && assetManager.IsPoiyomi(material.shader))
             {
                 if (!reusedShaders.TryGetValue(material, out bool reused))
-                    reusedShaders[material] = reused = EmissionEncryption.SupportsEmission(protector.FindInjectedShader(material, option.Filter));
+                    reusedShaders[material] = reused = Pipeline.CanReuseShader(protector.FindInjectedShader(material, option.Filter));
                 GUILayout.Label(new GUIContent(Lang(reused ? "Encrypted shader" : "New shader"),
                     Lang(reused ? "A shader injected before is reused." : "The shader is injected and compiled on this build.")), EditorStyles.miniLabel);
             }
@@ -140,7 +140,7 @@ namespace Shell.Protector
                 EditorGUILayout.ObjectField(Lang("Material"), material, typeof(Material), false);
                 EditorGUILayout.ObjectField(Lang("Main texture"), mainTex, typeof(Texture2D), false, GUILayout.Height(EditorGUIUtility.singleLineHeight));
                 filter = EditorGUILayout.Popup(new GUIContent(Lang("Texture filter"), Lang("Setting it to 'Point' may result in aliasing, but performance is better.")), filter, ToContents(ShellProtector.FilterStrings));
-                fallback = EditorGUILayout.Popup(new GUIContent(Lang("Fallback texture"), Lang("Players with the Safety option turned on will see degraded textures instead of noise.")), fallback, ToContents(ShellProtector.FallbackStrings));
+                fallback = EditorGUILayout.Popup(new GUIContent(Lang("Fallback texture")), fallback, ToContents(ShellProtector.FallbackStrings));
                 if (supported)
                     mask = DrawEmission(material, mask);
                 EditorGUI.indentLevel--;
@@ -171,7 +171,7 @@ namespace Shell.Protector
             var unsupported = new List<string>();
 
             EditorGUILayout.BeginHorizontal();
-            EditorGUILayout.PrefixLabel(new GUIContent(Lang("Encrypt emission"), Lang("Selected emission maps emit no light until the correct password is entered. Masks and gradients are not encrypted.")));
+            EditorGUILayout.PrefixLabel(new GUIContent(Lang("Encrypt emission"), Lang("Encrypted emission stays dark while locked unless Noise is selected. Masks and gradients are not encrypted.")));
             int indent = EditorGUI.indentLevel;
             EditorGUI.indentLevel = 0;
             for (int slot = 0; slot < maps.Length; slot++)
@@ -200,11 +200,11 @@ namespace Shell.Protector
             return mask;
         }
 
-        static GUIContent[] ToContents(string[] texts)
+        GUIContent[] ToContents(string[] texts)
         {
             var contents = new GUIContent[texts.Length];
             for (int i = 0; i < texts.Length; i++)
-                contents[i] = new GUIContent(texts[i]);
+                contents[i] = new GUIContent(Lang(texts[i]));
             return contents;
         }
 

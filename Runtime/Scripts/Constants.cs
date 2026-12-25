@@ -21,7 +21,8 @@ namespace Shell.Protector
         Size16 = 4,
         Size32 = 5,
         Size64 = 6,
-        Size128 = 7
+        Size128 = 7,
+        Noise = 8
     }
 
     public static class ShaderProperties
@@ -44,6 +45,7 @@ namespace Shell.Protector
         public const string Nonce2 = "_Nonce2";
         public const string Rounds = "_Rounds";
         public const string PasswordHash = "_PasswordHash";
+        public const string Noise = "_ShellNoise";
         public const string HashMagic = "_HashMagic";
         public const string MeshBind = "_ShellMeshBind";
         public const string KeyPrefix = "_Key";

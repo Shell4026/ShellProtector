@@ -50,7 +50,7 @@ namespace Shell.Protector
                 int mipSize = Math.Max(mainTexture.width, mainTexture.height);
                 mipTextures.Add(fullChain ? (mainTexture.width, mainTexture.height, true) : (mipSize, mipSize, false));
 
-                int fallback = pair.Value != null ? pair.Value.Fallback : defaultFallback;
+                int fallback = ShellProtector.MatOption.ResolveFallback(pair.Value, defaultFallback);
                 fallbacks.Add((mainTexture, fallback));
 
                 int mask = pair.Value != null ? pair.Value.EmissionMask : 0;
@@ -149,7 +149,8 @@ namespace Shell.Protector
         // TextureEncryptManager.GenerateFallback: a compressed square with mips; white and black are the package's textures.
         static long FallbackBytes(Texture2D texture, int option)
         {
-            if (option == (int)ShellProtectorFallback.White || option == (int)ShellProtectorFallback.Black)
+            if (option == (int)ShellProtectorFallback.White || option == (int)ShellProtectorFallback.Black ||
+                option == (int)ShellProtectorFallback.Noise)
                 return 0;
             if (texture.width < 128 || texture.height < 128)
                 return 0;

@@ -562,7 +562,6 @@ namespace Shell.Protector
 
             EditorGUILayout.Space(10);
             SubHeader(Lang("Fallback Options"));
-            Hint(Lang("Players with the Safety option turned on will see degraded textures instead of noise."));
             Option(turnOnAllSafetyFallback, "Unlit safety fallback", "Changes the Safety Fallback setting of every shader to Unlit.");
             fallback.intValue = EditorGUILayout.Popup(new GUIContent(Lang("Default fallback texture")), fallback.intValue, ToContents(ShellProtector.FallbackStrings));
 
@@ -701,11 +700,11 @@ namespace Shell.Protector
             return detected;
         }
 
-        static GUIContent[] ToContents(string[] texts)
+        GUIContent[] ToContents(string[] texts)
         {
             var contents = new GUIContent[texts.Length];
             for (int i = 0; i < texts.Length; i++)
-                contents[i] = new GUIContent(texts[i]);
+                contents[i] = new GUIContent(Lang(texts[i]));
             return contents;
         }
 

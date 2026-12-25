@@ -39,6 +39,7 @@ float _Key0, _Key1, _Key2, _Key3, _Key4, _Key5, _Key6, _Key7, _Key8, _Key9, _Key
 uint _Woffset;
 uint _Hoffset;
 uint _HashMagic;
+int _ShellNoise;
 float _ShellMeshBind;
 
 // Per-shader secrets (ShaderSecrets.ToDefines): a mask XORed into the key words and the ChaCha constants. Generated
@@ -141,7 +142,7 @@ void DecryptData(inout uint data[_SHELL_PROTECTOR_DATA_LENGTH], Texture2D tex0, 
 }
 
 // The decrypted main color, for an emission slot that holds the main texture at the main UV (Emission.cginc). It stays 0
-// where the main texture isn't decrypted: while locked, and in a pass without the main texture.
+// when showing a fallback or in a pass without the main texture.
 static float4 _ShellMainColor = 0;
 
 float4 ShellStoreMainColor(float4 color)
@@ -369,7 +370,7 @@ inline uint SimpleHash(int data[16])
     return hash;
 }
 
-inline bool IsDecrypted() {
+inline bool ShellKeyMatches() {
 	const int key[16] = 
 	{
 		(int)_SHELL_DECODE_KEY0(_Key0), (int)_SHELL_DECODE_KEY1(_Key1), (int)_SHELL_DECODE_KEY2(_Key2), (int)_SHELL_DECODE_KEY3(_Key3),
@@ -377,7 +378,16 @@ inline bool IsDecrypted() {
 		(int)_SHELL_DECODE_KEY8(_Key8), (int)_SHELL_DECODE_KEY9(_Key9), (int)_SHELL_DECODE_KEY10(_Key10), (int)_SHELL_DECODE_KEY11(_Key11),
 		(int)_SHELL_DECODE_KEY12(_Key12), (int)_SHELL_DECODE_KEY13(_Key13), (int)_SHELL_DECODE_KEY14(_Key14), (int)_SHELL_DECODE_KEY15(_Key15)
 	};
-	return SimpleHash(key) == _PasswordHash;
+	return SimpleHash(key) == (uint)_PasswordHash;
+}
+
+// Noise uses the current key for textures even while the avatar is locked.
+inline bool IsDecrypted() {
+    bool useKey = true;
+    [branch]
+    if (_ShellNoise == 0)
+        useKey = ShellKeyMatches();
+    return useKey;
 }
 
 #include "Vertex.cginc"

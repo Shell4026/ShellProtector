@@ -80,6 +80,11 @@ namespace Shell.Protector
             public bool EmissionEnc;
             // Explicit opt-in per shader slot. Legacy EmissionEnc is not migrated.
             public int EmissionMask = 0;
+
+            public static int ResolveFallback(MatOption option, int defaultFallback)
+            {
+                return option != null && option.Fallback >= 0 ? option.Fallback : defaultFallback;
+            }
         }
         [Serializable]
         public class MaterialOptionPair
@@ -142,7 +147,7 @@ namespace Shell.Protector
         [SerializeField] List<string> parameterObfuscationExclusions = new List<string>();
 
         public static readonly string[] FilterStrings = new string[2] { "Point", "Bilinear" };
-        public static readonly string[] FallbackStrings = new string[8] { "white", "black", "4x4", "8x8", "16x16", "32x32", "64x64", "128x128" };
+        public static readonly string[] FallbackStrings = { "white", "black", "4x4", "8x8", "16x16", "32x32", "64x64", "128x128", "Noise" };
 
         string ResolveOutputAssetDir()
         {

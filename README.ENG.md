@@ -27,8 +27,8 @@ ShellProtector encrypts your avatar's textures on upload and displays the avatar
 ## Features
 
 - **Texture protection**: Encrypts the main textures of the parts you choose. The original textures stay hidden until the password is entered.
-- **Emission protection (optional)**: Choose specific emission slots to encrypt. They stay dark until unlocked.
-- **Fallback textures**: Viewers whose Safety settings block shaders, or who see the avatar before it unlocks, see a low-resolution fallback texture instead of harsh noise.
+- **Emission protection (optional)**: Choose which emission slots to encrypt.
+- **Fallback textures**: By default, viewers see a low-resolution preview before unlock or when Safety blocks shaders.
 - **Optional extra protection**: Obfuscate BlendShapes, object names (hierarchy), parameters, and asset names, or enable experimental features (UV0 repacking and vertex encryption) as needed.
 - **Non-destructive workflow**: With Modular Avatar (NDMF) installed, encryption runs automatically on upload without modifying your original avatar.
 
@@ -132,7 +132,7 @@ Click **Material advanced settings** in the Inspector to customize each material
 
 - **Encrypt this material**: Uncheck to skip a specific material on an encrypted object.
 - **Texture filter (`Bilinear` / `Point`)**: `Point` is lighter on the GPU, though it can look slightly pixelated.
-- **Fallback texture**: Choose what viewers see when shaders are blocked by Safety or before unlock (white, black, or 4x4 to 128x128 low-res preview).
+- **Fallback texture**: Choose white, black, a low-resolution preview (4×4 to 128×128), or **Noise**. Noise skips preview generation. The main texture and encrypted emission show noise until the correct key arrives. Viewers whose Safety settings block shaders see the encrypted texture directly.
 - **Encrypt emission**: Select which emission slots to encrypt (Poiyomi `Emission 0–3`, lilToon `Emission 1–2`).
   - Unchecked slots remain untouched—except if an unchecked slot uses an encrypted main texture, in which case it is replaced with a fallback texture so the original does not leak.
   - An emission map that uses the main texture with the same UV settings is protected automatically alongside the main texture at almost no extra cost.

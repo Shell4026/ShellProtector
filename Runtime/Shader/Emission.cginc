@@ -16,8 +16,7 @@ SHELL_EMISSION_SLOT(3)
     #define SHELL_EMISSION_DATA_LENGTH 2
 #endif
 
-// IsDecrypted() is a 16-round hash. The shader that decrypts the main texture stores the result its vertex stage already
-// computed here (0 or 1); a pass that doesn't leaves -1 and computes it.
+// Reuse the vertex stage's decision to avoid a 16-round hash per pixel in passes with the main texture.
 static int _ShellDecryptedState = -1;
 
 bool ShellIsDecrypted()
@@ -201,7 +200,7 @@ float4 ShellEmissionSample(Texture2D tex, Texture2D data, float2 uv, float4 sett
     UNITY_BRANCH
     if(settings.x > 3.5)
     {
-        // 0 while locked, since the main texture isn't decrypted then.
+        // Zero when the main texture uses a fallback.
         color = _ShellMainColor;
     }
     else if(unlocked)

@@ -217,7 +217,7 @@ namespace Shell.Protector
             return copy;
         }
 
-        // GenerateFallback makes none for a texture under 128 pixels, so the list can be empty.
+        // Noise and textures smaller than 128 pixels can leave the preview list empty.
         Texture2D GetLargestFallback(ProcessedTexture processedTexture)
         {
             if (processedTexture.FallbackOptions.Count == 0)

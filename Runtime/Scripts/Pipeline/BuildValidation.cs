@@ -494,7 +494,7 @@ namespace Shell.Protector
                 bound = mat.HasProperty(props.MeshBind) && mat.GetFloat(props.MeshBind) > .5f;
                 keywords = Keywords(mat);
                 vertex = mat.HasProperty(VertexEncryption.Property) ? mat.GetFloat(VertexEncryption.Property) : 0;
-                foreach (string name in new[] { props.HashMagic, props.PasswordHash, props.WidthOffset, props.HeightOffset,
+                foreach (string name in new[] { props.HashMagic, props.PasswordHash, ShaderProperties.Noise, props.WidthOffset, props.HeightOffset,
                     props.Nonce0, props.Nonce1, props.Nonce2, props.Rounds })
                     if (mat.HasProperty(name)) integers[name] = mat.GetInteger(name);
 
