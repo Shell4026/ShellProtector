@@ -510,6 +510,7 @@ namespace Shell.Protector.Tests.Integration
             var eyeSettings = descriptor.customEyeLookSettings;
             eyeSettings.eyelidsBlendshapes = new int[0];
             descriptor.customEyeLookSettings = eyeSettings;
+            descriptor.customizeAnimationLayers = true;
             descriptor.baseAnimationLayers = new[]
             {
                 new VRCAvatarDescriptor.CustomAnimLayer { type = VRCAvatarDescriptor.AnimLayerType.Base, isDefault = true },
