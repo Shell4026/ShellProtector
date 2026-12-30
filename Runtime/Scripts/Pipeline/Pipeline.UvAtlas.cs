@@ -343,7 +343,7 @@ namespace Shell.Protector
                 int slot = Array.IndexOf(emission, name);
                 bool encrypt = slot >= 0 && (mask & (1 << slot)) != 0;
                 if (!encrypt && current == null) continue;
-                if ((name == "_BaseMap" || name == "_BaseColorMap") && texture == source.mainTexture && current != texture) continue;
+                if ((name == "_BaseMap" || name == "_BaseColorMap") && HasSameOriginal(texture, source.mainTexture) && current != texture) continue;
                 // Poiyomi samples these lookup tables by lighting and view angle, independently of UV0.
                 if (name == "_PoiCalibratedDFG" || name == "_Realism2DViewRamp") continue;
                 if (name == "_MatCapTex" || name == "_MatCap2ndTex" || name == "_Matcap" || name == "_Matcap2" ||
@@ -383,7 +383,7 @@ namespace Shell.Protector
                     name != "_Main2ndTex" && name != "_Main3rdTex" && name != "_GlitterColorTex" &&
                     !source.HasProperty(name + "UV")) return false;
                 // Never put an unencrypted copy of a protected image in an auxiliary slot.
-                if (!encrypt && (Result.processedTextures.ContainsKey(map) || Result.encryptedEmissionMaps.Contains(map)))
+                if (!encrypt && (TryGetProcessedTexture(map, out _) || IsEncryptedEmissionMap(map)))
                 {
                     if (SameAtlasTexture(current, map)) return false;
                     continue;
