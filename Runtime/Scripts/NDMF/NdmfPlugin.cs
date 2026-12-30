@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 #if MODULAR_AVATAR
+using System.Linq;
 using nadena.dev.ndmf;
 using Shell.Protector;
 using UnityEngine;
@@ -13,6 +14,7 @@ public class NdmfPlugin : Plugin<NdmfPlugin>
         public DeferredPass Deferred;
         public bool MenuInstalled;
         public MaterialSnapshot MaterialSnapshot;
+        public bool EncryptAfterCompressor;
     }
 
     protected override void Configure()
@@ -47,20 +49,32 @@ public class NdmfPlugin : Plugin<NdmfPlugin>
             AfterPlugin("NyaPPu.LightController").
             Run("Encrypting2", ctx =>
             {
-                Debug.Log("After encrypting Shell Protector");
-                var shellProtector = ctx.AvatarRootObject.GetComponentInChildren<ShellProtector>(true);
-                if (shellProtector)
-                {
-                    var state = ctx.GetState<BuildState>();
-                    var originalOf = MaterialCopies.CombineOriginalLookup(ctx.AvatarRootObject, state.MaterialSnapshot, OriginalOf);
-                    state.Deferred = shellProtector.EncryptWithoutObfuscation(originalOf, state.MenuInstalled);
-                }
+                var state = ctx.GetState<BuildState>();
+                state.EncryptAfterCompressor = ctx.AvatarRootObject.GetComponentInChildren<ShellProtector>(true) &&
+                    Pipeline.FindTextureCompressors(ctx.AvatarRootObject).Any();
+                if (!state.EncryptAfterCompressor)
+                    Encrypt(ctx);
             });
 
         // Rewrites material swaps and resting-state materials that VRCFury added between Transforming and Optimizing,
         // before Avatar Optimizer clones or strips materials and parses the FX.
         InPhase(BuildPhase.Optimizing).
+            AfterPlugin("dev.limitex.avatar-compressor.texture").
+            BeforePlugin("net.rs64.tex-trans-tool").
             BeforePlugin("com.anatawa12.avatar-optimizer").
+            // An encrypted texture can't be decrypted once Avatar Compressor resizes it, so the encryption waits for it.
+            Run("Encrypting after Avatar Compressor", ctx =>
+            {
+                if (!ctx.GetState<BuildState>().EncryptAfterCompressor)
+                    return;
+                // Its textures are in memory, and an encrypted material saved as an asset would lose them.
+                foreach (Material material in MaterialCopies.AvatarMaterials(ctx.AvatarRootObject))
+                {
+                    foreach (string name in material.GetTexturePropertyNames())
+                        ctx.AssetSaver.SaveAsset(material.GetTexture(name));
+                }
+                Encrypt(ctx);
+            }).Then.
             Run("Rewriting post-VRCFury material swaps", ctx =>
             {
                 ctx.GetState<BuildState>().Deferred?.RunMaterialRewrites(ctx.AvatarRootObject, OriginalOf);
@@ -83,6 +97,18 @@ public class NdmfPlugin : Plugin<NdmfPlugin>
                 else
                     BuildValidation.RepairManualBindings(ctx.AvatarRootObject);
             });
+    }
+
+    static void Encrypt(BuildContext ctx)
+    {
+        Debug.Log("After encrypting Shell Protector");
+        var shellProtector = ctx.AvatarRootObject.GetComponentInChildren<ShellProtector>(true);
+        if (shellProtector)
+        {
+            var state = ctx.GetState<BuildState>();
+            var originalOf = MaterialCopies.CombineOriginalLookup(ctx.AvatarRootObject, state.MaterialSnapshot, OriginalOf);
+            state.Deferred = shellProtector.EncryptWithoutObfuscation(originalOf, state.MenuInstalled);
+        }
     }
 
     public static Material OriginalOf(Material material)

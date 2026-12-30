@@ -8,6 +8,7 @@ using VRC.SDK3.Avatars.Components;
 
 #if MODULAR_AVATAR
 using nadena.dev.modular_avatar.core;
+using nadena.dev.ndmf;
 #endif
 
 namespace Shell.Protector
@@ -25,6 +26,7 @@ namespace Shell.Protector
                 {
                     request.Avatar.SetActive(false);
                     AddTester();
+                    ExcludeFromTextureCompressors();
                 }
             }
             using (timings.Measure("animations"))
@@ -133,13 +135,36 @@ namespace Shell.Protector
             ReplaceProcessedTexturesWithFallbacks(Avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true));
         }
 
+        // Avatar Compressor can bake colors into one slot's texture only, so slots that shared a texture get different copies.
+        bool TryGetProcessedTexture(Texture2D texture, out ProcessedTexture processed)
+        {
+            if (Result.processedTextures.TryGetValue(texture, out processed))
+                return true;
+            Texture2D main = Result.processedTextures.Keys.FirstOrDefault(t => HasSameOriginal(texture, t));
+            return main != null && Result.processedTextures.TryGetValue(main, out processed);
+        }
+
+        bool IsEncryptedEmissionMap(Texture2D texture)
+        {
+            return Result.encryptedEmissionMaps.Any(t => HasSameOriginal(texture, t));
+        }
+
+        static bool HasSameOriginal(Texture a, Texture b)
+        {
+#if MODULAR_AVATAR
+            return Equals(ObjectRegistry.GetReference(a), ObjectRegistry.GetReference(b));
+#else
+            return a == b;
+#endif
+        }
+
         // null leaves the slot to the copy from GetFallbackMaterial.
         Texture GetEncryptedMaterialSlot(Material mat, string name, Texture2D texture, Material source)
         {
-            if (!Result.processedTextures.TryGetValue(texture, out ProcessedTexture processed))
+            if (!TryGetProcessedTexture(texture, out ProcessedTexture processed))
             {
                 // Nothing reuses an emission map's decrypted color. The selected slot already holds black.
-                return Result.encryptedEmissionMaps.Contains(texture) ? EncryptionFallback : null;
+                return IsEncryptedEmissionMap(texture) ? EncryptionFallback : null;
             }
 
             // An unselected emission slot. A selected one already holds black.
@@ -149,7 +174,7 @@ namespace Shell.Protector
             // Hidden lilToon variants lose the shader family name when injected.
             bool poiyomi = shaderManager.IsPoiyomi(source.shader);
             bool lilToon = shaderManager.IsLilToon(source.shader);
-            bool isMain = texture == source.mainTexture;
+            bool isMain = HasSameOriginal(texture, source.mainTexture);
             // The injected shader draws the rim with the decrypted main color, so a rim slot holding the main texture takes
             // the material's encrypted texture. Any other protected texture there gets the encryption fallback.
             if (poiyomi && (name == "_RimTex" || name == "_Rim2Tex") || lilToon && name == "_RimColorTex")
@@ -194,9 +219,9 @@ namespace Shell.Protector
                 if (!(source.GetTexture(name) is Texture2D texture))
                     continue;
                 Texture2D fallback;
-                if (Result.processedTextures.TryGetValue(texture, out ProcessedTexture processedTexture))
+                if (TryGetProcessedTexture(texture, out ProcessedTexture processedTexture))
                     fallback = GetLargestFallback(processedTexture);
-                else if (Result.encryptedEmissionMaps.Contains(texture))
+                else if (IsEncryptedEmissionMap(texture))
                     fallback = EncryptionFallback;
                 else
                     continue;
@@ -238,6 +263,31 @@ namespace Shell.Protector
             tester.buildSyncSize = settings.SyncSize;
             tester.buildBroadcastControl = settings.EnableBroadcastControl;
             tester.buildParameters = BuildValidation.ParameterSnapshot.Create(settings);
+        }
+
+        // The encrypted copy is built later without this pipeline, so Avatar Compressor has to skip its textures.
+        void ExcludeFromTextureCompressors()
+        {
+            foreach (MonoBehaviour compressor in FindTextureCompressors(Avatar))
+            {
+                var serialized = new SerializedObject(compressor);
+                SerializedProperty excludedPaths = serialized.FindProperty("ExcludedPaths");
+                if (excludedPaths == null)
+                    continue;
+                // VRCFury runs first and copies the generated textures into its own folder.
+                foreach (string path in new[] { paths.Avatar + "/", "Packages/com.vrcfury.temp/" })
+                {
+                    excludedPaths.arraySize++;
+                    excludedPaths.GetArrayElementAtIndex(excludedPaths.arraySize - 1).stringValue = path;
+                }
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+            }
+        }
+
+        public static IEnumerable<MonoBehaviour> FindTextureCompressors(GameObject avatar)
+        {
+            return avatar.GetComponentsInChildren<MonoBehaviour>(true)
+                .Where(c => c != null && c.GetType().FullName == "dev.limitex.avatar.compressor.TextureCompressor");
         }
 
         // Runs before anything changes, so the copy never edits the original's controllers.

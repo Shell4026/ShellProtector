@@ -72,7 +72,7 @@ namespace Shell.Protector
         }
 
         // Modular Avatar has merged its animators into the playable layers by then.
-        static HashSet<Material> AvatarMaterials(GameObject avatar)
+        internal static HashSet<Material> AvatarMaterials(GameObject avatar)
         {
             var materials = new HashSet<Material>();
             foreach (Renderer renderer in avatar.GetComponentsInChildren<Renderer>(true))
