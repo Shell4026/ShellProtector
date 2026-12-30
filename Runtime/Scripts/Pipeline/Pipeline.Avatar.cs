@@ -129,8 +129,8 @@ namespace Shell.Protector
                     EditorUtility.SetDirty(mat);
             }
 
-            ReplaceProcessedTexturesWithFallbacks(Avatar.GetComponentsInChildren<MeshRenderer>(true));
-            ReplaceProcessedTexturesWithFallbacks(Avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true));
+            // Particle, trail and line renderers can't decrypt, so they always take the fallbacks.
+            ReplaceProcessedTexturesWithFallbacks(Avatar.GetComponentsInChildren<Renderer>(true));
         }
 
         // null leaves the slot to the copy from GetFallbackMaterial.
