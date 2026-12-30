@@ -744,6 +744,34 @@ namespace Shell.Protector.Tests.Integration
             Assert.That(AnimatorManager.IsMaterialInClip(otherClip, other), Is.True);
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Encrypt_GivesParticlesAndTrailsTheFallbacksOfASelectedMaterial(bool inPlace)
+        {
+            Fixture fixture = CreateFixture(inPlace ? "ParticlesInPlace" : "ParticlesCopy");
+            Texture protectedTexture = fixture.Material.mainTexture;
+            GameObject effects = new GameObject("Effects");
+            effects.transform.SetParent(fixture.Avatar.transform, false);
+            effects.AddComponent<ParticleSystem>();
+            var particles = effects.GetComponent<ParticleSystemRenderer>();
+            particles.sharedMaterial = fixture.Material;
+            particles.trailMaterial = fixture.Material;
+            GameObject trail = new GameObject("Trail");
+            trail.transform.SetParent(fixture.Avatar.transform, false);
+            trail.AddComponent<TrailRenderer>().sharedMaterial = fixture.Material;
+
+            GameObject avatar = fixture.Protector.Encrypt(inPlace);
+            if (!inPlace)
+                sceneObjects.Add(avatar);
+
+            List<Material> materials = avatar.GetComponentsInChildren<Renderer>(true)
+                .Where(r => r is ParticleSystemRenderer || r is TrailRenderer)
+                .SelectMany(r => r.sharedMaterials)
+                .ToList();
+            Assert.That(materials, Has.Count.EqualTo(3).And.None.Null);
+            Assert.That(materials.SelectMany(m => m.GetTexturePropertyNames().Select(m.GetTexture)), Has.None.SameAs(protectedTexture));
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void SplitBlendShapes_ReconstructsEveryFrameAndAnimatedWeight(bool deferred)
