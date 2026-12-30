@@ -308,7 +308,7 @@ namespace Shell.Protector
                             Inspect(() => ValidateMaterial(label, mat, states));
                     }
                     if (!known) return;
-                    if (obj == avatar || avatar.transform.Find(label) == obj) keyTargets.Add(obj);
+                    if (obj == avatar || avatar.transform.Find(label) == obj.transform) keyTargets.Add(obj);
                     else warnings.Add(label + " — " + Text("FX key animation or renderer binding is missing."));
                     ValidateMesh(label, obj, mesh, bound);
                 });
